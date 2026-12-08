@@ -88,4 +88,6 @@ pub enum Error {
     AdapterNotEmpty = 20,
     /// MockSep40Oracle: price <= 0, or timestamp not newer than the asset's latest record.
     InvalidPrice = 21,
+    /// Token amount <= 0 where a positive amount is required.
+    InvalidAmount = 22,
 }
