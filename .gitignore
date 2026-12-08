@@ -1,0 +1,9 @@
+node_modules/
+target/
+.env
+.next/
+logs/
+*.wasm
+
+docs/*
+CLAUDE.md

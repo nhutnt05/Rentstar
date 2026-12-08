@@ -1,0 +1,17 @@
+[package]
+name = "rentstar-shared"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
+# Parse fixtures/math_vectors.json, shared with the TS engine (parity source of truth).
+serde_json = { workspace = true }

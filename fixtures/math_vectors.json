@@ -1,0 +1,154 @@
+{
+  "_format": "All integers are decimal strings (bigint-safe). result = to_usdc(index_amount(amount_local,bps,years),local_dec,price,price_dec) if years is set; = apply_bps_up(to_usdc(amount_local,...),bps) if only bps is set; = to_usdc(amount_local,...) otherwise. index_amount applies apply_bps_up once per year (ceil each step), years capped at 5. Generated with exact Python integers; Rust (contracts/shared) and TS (packages/engine) must both match.",
+  "vectors": [
+    {
+      "name": "clp_rent_450k",
+      "amount_local": "450000",
+      "local_dec": 0,
+      "price": "105000000000",
+      "price_dec": 14,
+      "expected": "4725000000",
+      "note": "spec 02 \u00a72: 472.5 USDC"
+    },
+    {
+      "name": "clp_one_stroop_roundup",
+      "amount_local": "450000",
+      "local_dec": 0,
+      "price": "105000000001",
+      "price_dec": 14,
+      "expected": "4725000001",
+      "note": "exact 4_725_000_000.045 -> rounds up 1 stroop"
+    },
+    {
+      "name": "tiny_amount_rounds_to_one_stroop",
+      "amount_local": "1",
+      "local_dec": 0,
+      "price": "1",
+      "price_dec": 14,
+      "expected": "1",
+      "note": "1e-7 stroop -> 1"
+    },
+    {
+      "name": "zero_amount",
+      "amount_local": "0",
+      "local_dec": 0,
+      "price": "105000000000",
+      "price_dec": 14,
+      "expected": "0"
+    },
+    {
+      "name": "exact_no_roundup",
+      "amount_local": "1000000",
+      "local_dec": 0,
+      "price": "100000000000",
+      "price_dec": 14,
+      "expected": "10000000000"
+    },
+    {
+      "name": "try_2dec",
+      "amount_local": "2500000",
+      "local_dec": 2,
+      "price": "2345678901234",
+      "price_dec": 14,
+      "expected": "5864197254",
+      "note": "25,000.00 TRY"
+    },
+    {
+      "name": "ars_dec0",
+      "amount_local": "600000",
+      "local_dec": 0,
+      "price": "68000000000",
+      "price_dec": 14,
+      "expected": "4080000000"
+    },
+    {
+      "name": "usd_cents_identity",
+      "amount_local": "12345",
+      "local_dec": 2,
+      "price": "100000000000000",
+      "price_dec": 14,
+      "expected": "1234500000",
+      "note": "123.45 USD at 1.0"
+    },
+    {
+      "name": "price_dec_7",
+      "amount_local": "450000",
+      "local_dec": 0,
+      "price": "10500",
+      "price_dec": 7,
+      "expected": "4725000000",
+      "note": "non-14 decimals source"
+    },
+    {
+      "name": "overflow_budget_max",
+      "amount_local": "10000000000000",
+      "local_dec": 0,
+      "price": "10000000000000000",
+      "price_dec": 14,
+      "expected": "10000000000000000000000",
+      "note": "spec 02 \u00a72 overflow budget edge; > 2^53, hence strings"
+    },
+    {
+      "name": "clp_haircut_800",
+      "amount_local": "450000",
+      "local_dec": 0,
+      "price": "105000000000",
+      "price_dec": 14,
+      "bps": 800,
+      "expected": "5103000000",
+      "note": "reserve with default haircut"
+    },
+    {
+      "name": "haircut_roundup",
+      "amount_local": "450000",
+      "local_dec": 0,
+      "price": "105000000001",
+      "price_dec": 14,
+      "bps": 1,
+      "expected": "4725472502"
+    },
+    {
+      "name": "try_index_3113_y0",
+      "amount_local": "2500000",
+      "local_dec": 2,
+      "price": "2345678901234",
+      "price_dec": 14,
+      "bps": 3113,
+      "years": 0,
+      "expected": "5864197254"
+    },
+    {
+      "name": "try_index_3113_y1",
+      "amount_local": "2500000",
+      "local_dec": 2,
+      "price": "2345678901234",
+      "price_dec": 14,
+      "bps": 3113,
+      "years": 1,
+      "expected": "7689721858",
+      "note": "contract year 2: +31.13%"
+    },
+    {
+      "name": "try_index_3113_y2",
+      "amount_local": "2500000",
+      "local_dec": 2,
+      "price": "2345678901234",
+      "price_dec": 14,
+      "bps": 3113,
+      "years": 2,
+      "expected": "10083534091",
+      "note": "contract year 3: compounded"
+    },
+    {
+      "name": "index_years_capped_at_5",
+      "amount_local": "2500000",
+      "local_dec": 2,
+      "price": "2345678901234",
+      "price_dec": 14,
+      "bps": 3113,
+      "years": 7,
+      "expected": "22736264479",
+      "note": "same as years=5"
+    }
+  ]
+}

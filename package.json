@@ -1,0 +1,8 @@
+{
+  "name": "rentstar",
+  "private": true,
+  "scripts": {
+    "contracts:build": "stellar contract build --manifest-path contracts/Cargo.toml",
+    "contracts:test": "cargo test --manifest-path contracts/Cargo.toml"
+  }
+}
