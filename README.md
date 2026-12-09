@@ -1,0 +1,105 @@
+# Rentstar ⭐
+
+**Rent and bills in pesos or lira, saved in USDC — guaranteed paid in full, on time.**
+An obligation-aware vault on Stellar / Soroban.
+
+> Hackathon: **Build Your Bridge** (Stellar Chile · Stellar Türkiye · Rise In), Dec 8–21, 2026 (deadline Dec 21, 09:59 ICT)
+> Track: **DeFi & Savings**
+
+---
+
+## The problem
+
+In Chile, Argentina and Türkiye people save in dollars but pay rent, tuition and bills in local currency.
+Exchange rates move every day, so savings that were "enough" last month can come up short on the due date.
+Existing savings apps pay what they can and mark the rest **Partial**.
+
+## What Rentstar does
+
+1. Register obligations in **local currency** (CLP, TRY, ARS…): rent, tuition, salary, invoices.
+2. Deposit **USDC**. The vault prices every obligation with the **Reflector FX oracle** (SEP-40).
+3. The contract enforces a **cash-ladder invariant**:
+   `liquid USDC ≥ Σ obligations due within H days × FX × (1 + haircut) + buffer`.
+   Only the true surplus can go to yield (Blend / mock pool).
+4. On the due date **anyone** can call `pay()` → funds go to the landlord's **Trustless Work escrow**.
+5. An **AI agent** proposes parameters and explains them — but any proposal that would underfund a bill is **rejected on-chain** (`LadderBreach`).
+6. **FX stress test**: what if the peso strengthens 12% or the lira rent is indexed +31%?
+
+> Rentstar doesn't promise yield. It promises your rent is **never late, never partial**.
+
+## Stellar tools used
+
+| Tool | Use |
+|---|---|
+| Soroban smart contracts (Rust) | `RentstarVault`, `PriceAdapter`, `MockSep40Oracle`, `MockYieldPool` |
+| Reflector oracle (SEP-40, FX feed) | Local-currency → USD pricing |
+| Trustless Work | Multi-release escrow: one milestone per rent month, deposit with dispute resolver |
+| Blend v2 | Roadmap: real yield on surplus (demo uses `MockYieldPool`) |
+| Stellar CLI, stellar-sdk (JS), Freighter / Stellar Wallets Kit | Deploy, bindings, signing |
+| USDC on Stellar testnet | Settlement asset |
+
+### Ecosystem tools used (hackathon bonus: 2+)
+| Tool | Where in the code | Status |
+|---|---|---|
+| **Reflector** | `contracts/price_adapter`, `scripts/relayer.ts` | _TBD_ |
+| **Trustless Work** | `apps/web/lib/tw`, obligation payee = escrow | _TBD_ |
+| Cavos *or* Passkey Kit | seedless tenant/landlord onboarding (optional, pick one) | _TBD_ |
+| ZK on Soroban | roadmap: "proof of on-time rent" without revealing amounts | not built |
+
+Details: [docs/09_ECOSYSTEM_TOOLS.md](docs/09_ECOSYSTEM_TOOLS.md)
+
+## Roadmap
+- Reflector testnet/mainnet direct reads for all currencies; second oracle source
+- Real yield on surplus via Blend
+- UF (Chile) and TÜFE (Türkiye) indexation via relayer
+- ZK "proof of on-time rent" for tenants without local credit history
+- SCF application
+
+## Repository layout
+
+```
+rentstar/
+├── contracts/            # Soroban (Rust workspace)
+│   ├── vault/            # RentstarVault — obligations, ladder invariant, pay()
+│   ├── price_adapter/    # PriceAdapter — median-of-5, staleness, SEP-40 client
+│   ├── mock_oracle/      # MockSep40Oracle — testnet FX mirror + "FX shock"
+│   └── mock_yield/       # MockYieldPool — deterministic yield for demo
+├── packages/
+│   ├── engine/           # Cash ladder + FX stress engine (TS, pure functions)
+│   └── bindings/         # generated TS contract clients
+├── apps/web/             # Next.js dashboard + API route handlers + AI agent (lib/agent)
+├── scripts/              # deploy, seed, relayer (Reflector mainnet → mock), keeper, e2e
+└── docs/                 # specs (start here)
+```
+
+## Docs
+
+## Quick start (filled in as we build)
+
+```bash
+# prerequisites: rust + wasm32v1-none target, stellar CLI, node 20+, pnpm
+pnpm install
+pnpm contracts:build && pnpm contracts:test
+cp .env.example .env            # fill testnet keys
+pnpm deploy:testnet             # deploys contracts, writes deployments/testnet.json
+pnpm bindings                   # regenerate TS clients
+pnpm dev                        # web + keeper + relayer
+```
+
+## Deployed contracts (testnet)
+
+| Contract | Address | Explorer |
+|---|---|---|
+| RentstarVault | _TBD_ | _TBD_ |
+| PriceAdapter | _TBD_ | _TBD_ |
+| MockSep40Oracle | _TBD_ | _TBD_ |
+| MockYieldPool | _TBD_ | _TBD_ |
+
+## Prior art & how we differ
+
+Rinde (recurring bills from yield, but pays *Partial*), Local402 (local-currency pricing per request, no obligation over time),
+Smart Treasury Account (policy treasury, no obligation forecasting). See [docs/00_OVERVIEW.md](docs/00_OVERVIEW.md#prior-art).
+
+## License
+
+MIT

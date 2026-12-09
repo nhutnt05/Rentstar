@@ -1451,6 +1451,8 @@ dependencies = [
 name = "rentstar-vault"
 version = "0.1.0"
 dependencies = [
+ "mock-oracle",
+ "price-adapter",
  "rentstar-shared",
  "soroban-sdk",
 ]

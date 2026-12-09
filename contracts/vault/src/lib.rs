@@ -1,9 +1,406 @@
 #![no_std]
-//! RentstarVault — implemented on Day 2/3 per docs/02_CONTRACTS_SPEC.md §5. Placeholder crate.
-use soroban_sdk::{contract, contractimpl};
+//! RentstarVault — obligation-aware USDC vault. Spec: docs/02_CONTRACTS_SPEC.md §5.
+//! Day 2 scope: core (§5.1–5.3, 5.5, 5.6). Yield/pay/agent paths come on Days 3–4.
+//!
+//! Invariant: after every operation that lowers liquid USDC, `liquid() >= required_reserve()`,
+//! enforced by the single private fn `assert_ladder`.
+
+mod types;
+pub use types::*;
+
+use rentstar_shared::{
+    math::{apply_bps_up, index_amount, to_usdc},
+    ttl, Error, PriceInfo, PriceSourceClient, YieldAdapterClient,
+};
+use soroban_sdk::{
+    contract, contractimpl, panic_with_error, token::TokenClient, Address, Env, String, Symbol,
+    Vec,
+};
 
 #[contract]
 pub struct RentstarVault;
 
+// ---------- storage helpers ----------
+
+fn config(env: &Env) -> Config {
+    env.storage().instance().get(&DataKey::Config).unwrap()
+}
+
+fn save_config(env: &Env, cfg: &Config) {
+    env.storage().instance().set(&DataKey::Config, cfg);
+    ttl::bump_instance(env);
+}
+
+fn adapters(env: &Env) -> Vec<Address> {
+    env.storage().instance().get(&DataKey::Adapters).unwrap_or(Vec::new(env))
+}
+
+fn active(env: &Env) -> Vec<u32> {
+    env.storage().instance().get(&DataKey::Active).unwrap_or(Vec::new(env))
+}
+
+fn load_obligation(env: &Env, id: u32) -> Option<Obligation> {
+    env.storage().persistent().get(&DataKey::Obligation(id))
+}
+
+fn save_obligation(env: &Env, o: &Obligation) {
+    let key = DataKey::Obligation(o.id);
+    env.storage().persistent().set(&key, o);
+    ttl::bump_persistent(env, &key);
+}
+
+fn time_offset(env: &Env) -> u64 {
+    env.storage().instance().get(&DataKey::TimeOffset).unwrap_or(0)
+}
+
+fn now(env: &Env) -> u64 {
+    env.ledger()
+        .timestamp()
+        .checked_add(time_offset(env))
+        .unwrap_or_else(|| panic_with_error!(env, Error::MathOverflow))
+}
+
+fn add_u64(env: &Env, a: u64, b: u64) -> u64 {
+    a.checked_add(b).unwrap_or_else(|| panic_with_error!(env, Error::MathOverflow))
+}
+
+fn add_i128(env: &Env, a: i128, b: i128) -> i128 {
+    a.checked_add(b).unwrap_or_else(|| panic_with_error!(env, Error::MathOverflow))
+}
+
+fn usdc(env: &Env, cfg: &Config) -> TokenClient<'static> {
+    TokenClient::new(env, &cfg.usdc)
+}
+
+fn liquid(env: &Env, cfg: &Config) -> i128 {
+    usdc(env, cfg).balance(&env.current_contract_address())
+}
+
+fn deployed(env: &Env) -> i128 {
+    let me = env.current_contract_address();
+    let mut sum = 0i128;
+    for a in adapters(env).iter() {
+        sum = add_i128(env, sum, YieldAdapterClient::new(env, &a).balance(&me));
+    }
+    sum
+}
+
+fn positive(env: &Env, amount: i128) {
+    if amount <= 0 {
+        panic_with_error!(env, Error::InvalidAmount);
+    }
+}
+
+fn validate_policy(env: &Env, cfg: &Config) {
+    if cfg.horizon_secs < cfg.min_horizon_secs || cfg.haircut_bps < cfg.min_haircut_bps {
+        panic_with_error!(env, Error::BelowFloor);
+    }
+    if cfg.max_deploy_bps > 10_000 {
+        panic_with_error!(env, Error::ExposureLimit);
+    }
+    if cfg.buffer < 0 {
+        panic_with_error!(env, Error::InvalidAmount);
+    }
+}
+
+// ---------- reserve math (docs/02 §5.3) ----------
+
+fn due_at(env: &Env, o: &Obligation, k: u32) -> u64 {
+    let step = o
+        .interval_secs
+        .checked_mul(k as u64)
+        .unwrap_or_else(|| panic_with_error!(env, Error::MathOverflow));
+    add_u64(env, o.first_due, step)
+}
+
+/// Contract years elapsed at `due`, counted from the first due date.
+fn years(o: &Obligation, due: u64) -> u32 {
+    (due.saturating_sub(o.first_due) / YEAR) as u32
+}
+
+/// USDC for occurrence due at `due`, no haircut, rounded up.
+fn occurrence_usdc(env: &Env, o: &Obligation, due: u64, p: &PriceInfo) -> i128 {
+    let local = index_amount(env, o.amount_local, o.indexation_bps, years(o, due));
+    to_usdc(env, local, o.local_decimals, p.price, p.decimals)
+}
+
+/// Calls `f(o, k, due)` for every unpaid occurrence of every active obligation with
+/// `due <= until` (overdue ones included). Bounded: 24 obligations × 36 occurrences.
+fn for_each_occurrence(env: &Env, until: u64, mut f: impl FnMut(&Obligation, u32, u64)) {
+    for id in active(env).iter() {
+        let o = load_obligation(env, id).unwrap();
+        if o.status != Status::Active {
+            continue;
+        }
+        for k in o.paid_count..o.count {
+            let due = due_at(env, &o, k);
+            if due > until {
+                break;
+            }
+            f(&o, k, due);
+        }
+    }
+}
+
+fn required_reserve(env: &Env, cfg: &Config) -> i128 {
+    let until = add_u64(env, now(env), cfg.horizon_secs);
+    let adapter = PriceSourceClient::new(env, &cfg.price_adapter);
+    let mut sum = cfg.buffer;
+    // One price per obligation (fetched lazily, only if it has an occurrence in the window).
+    let mut cached: Option<(u32, PriceInfo)> = None;
+    for_each_occurrence(env, until, |o, _k, due| {
+        let p = match &cached {
+            Some((id, p)) if *id == o.id => p.clone(),
+            _ => {
+                let p = adapter.price(&o.currency);
+                cached = Some((o.id, p.clone()));
+                p
+            }
+        };
+        let r = apply_bps_up(env, occurrence_usdc(env, o, due, &p), cfg.haircut_bps);
+        sum = add_i128(env, sum, r);
+    });
+    sum
+}
+
+/// THE ladder check. Every function that lowers liquid USDC ends with this.
+fn assert_ladder(env: &Env, cfg: &Config) {
+    if liquid(env, cfg) < required_reserve(env, cfg) {
+        panic_with_error!(env, Error::LadderBreach);
+    }
+}
+
 #[contractimpl]
-impl RentstarVault {}
+impl RentstarVault {
+    /// Once. Validates floors <= values. `demo_mode` can never change afterwards.
+    pub fn init(env: Env, cfg: Config) {
+        if env.storage().instance().has(&DataKey::Config) {
+            panic_with_error!(&env, Error::AlreadyInitialized);
+        }
+        validate_policy(&env, &cfg);
+        save_config(&env, &cfg);
+        env.storage().instance().set(&DataKey::Breaker, &false);
+        env.storage().instance().set(&DataKey::TimeOffset, &0u64);
+        env.storage().instance().set(&DataKey::NextId, &0u32);
+        env.storage().instance().set(&DataKey::Active, &Vec::<u32>::new(&env));
+        env.storage().instance().set(&DataKey::Adapters, &Vec::<Address>::new(&env));
+    }
+
+    /// `ledger.timestamp + time_offset`.
+    pub fn now(env: Env) -> u64 {
+        now(&env)
+    }
+
+    pub fn deposit(env: Env, amount: i128) {
+        let cfg = config(&env);
+        cfg.owner.require_auth();
+        positive(&env, amount);
+        usdc(&env, &cfg).transfer(&cfg.owner, &env.current_contract_address(), &amount);
+        ttl::bump_instance(&env);
+        Deposited { owner: cfg.owner, amount }.publish(&env);
+    }
+
+    /// Owner withdraws excess only: ends with `assert_ladder`.
+    pub fn withdraw(env: Env, amount: i128) {
+        let cfg = config(&env);
+        cfg.owner.require_auth();
+        positive(&env, amount);
+        usdc(&env, &cfg).transfer(&env.current_contract_address(), &cfg.owner, &amount);
+        ttl::bump_instance(&env);
+        Withdrawn { owner: cfg.owner.clone(), amount }.publish(&env);
+        assert_ladder(&env, &cfg);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_obligation(
+        env: Env,
+        payee: Address,
+        currency: Symbol,
+        amount_local: i128,
+        local_decimals: u32,
+        first_due: u64,
+        interval_secs: u64,
+        count: u32,
+        indexation_bps: u32,
+        memo: String,
+    ) -> u32 {
+        let cfg = config(&env);
+        cfg.owner.require_auth();
+        let t = now(&env);
+        let valid = amount_local > 0
+            && amount_local <= MAX_AMOUNT_LOCAL
+            && local_decimals <= MAX_LOCAL_DECIMALS
+            && first_due >= t
+            && (1..=MAX_COUNT).contains(&count)
+            && if interval_secs == 0 { count == 1 } else { interval_secs >= MIN_INTERVAL }
+            && indexation_bps <= MAX_INDEXATION_BPS
+            && memo.len() <= MAX_MEMO_LEN
+            && payee != env.current_contract_address();
+        if !valid {
+            panic_with_error!(&env, Error::InvalidObligation);
+        }
+        let mut ids = active(&env);
+        if ids.len() >= MAX_OBLIGATIONS {
+            panic_with_error!(&env, Error::TooManyObligations);
+        }
+        // Price must be available and fresh (panics PriceUnavailable / StalePrice).
+        PriceSourceClient::new(&env, &cfg.price_adapter).price(&currency);
+
+        let id: u32 = env.storage().instance().get(&DataKey::NextId).unwrap();
+        let o = Obligation {
+            id,
+            payee,
+            currency,
+            amount_local,
+            local_decimals,
+            first_due,
+            interval_secs,
+            count,
+            paid_count: 0,
+            indexation_bps,
+            created_at: t,
+            memo,
+            status: Status::Active,
+        };
+        save_obligation(&env, &o);
+        ids.push_back(id);
+        env.storage().instance().set(&DataKey::Active, &ids);
+        env.storage().instance().set(&DataKey::NextId, &(id + 1));
+        ttl::bump_instance(&env);
+        ObligationAdded { id, obligation: o }.publish(&env);
+        id
+    }
+
+    /// Owner only. All params validated against the floors; ends with `assert_ladder`.
+    pub fn set_policy(env: Env, horizon_secs: u64, haircut_bps: u32, buffer: i128, max_deploy_bps: u32) {
+        let mut cfg = config(&env);
+        cfg.owner.require_auth();
+        cfg.horizon_secs = horizon_secs;
+        cfg.haircut_bps = haircut_bps;
+        cfg.buffer = buffer;
+        cfg.max_deploy_bps = max_deploy_bps;
+        validate_policy(&env, &cfg);
+        save_config(&env, &cfg);
+        PolicySet { horizon_secs, haircut_bps, buffer, max_deploy_bps }.publish(&env);
+        assert_ladder(&env, &cfg);
+    }
+
+    pub fn set_agent(env: Env, agent: Option<Address>) {
+        let mut cfg = config(&env);
+        cfg.owner.require_auth();
+        cfg.agent = agent;
+        save_config(&env, &cfg);
+    }
+
+    /// Owner or agent. `caller` must sign and be one of them (else NotAuthorized).
+    /// Blocks deploy only (pay/recall/rebalance keep working).
+    pub fn trip_breaker(env: Env, caller: Address) {
+        caller.require_auth();
+        let cfg = config(&env);
+        if caller != cfg.owner && Some(caller) != cfg.agent {
+            panic_with_error!(&env, Error::NotAuthorized);
+        }
+        env.storage().instance().set(&DataKey::Breaker, &true);
+        ttl::bump_instance(&env);
+        BreakerSet { on: true }.publish(&env);
+    }
+
+    pub fn reset_breaker(env: Env) {
+        config(&env).owner.require_auth();
+        env.storage().instance().set(&DataKey::Breaker, &false);
+        ttl::bump_instance(&env);
+        BreakerSet { on: false }.publish(&env);
+    }
+
+    /// Owner, demo_mode only, monotonic (equal allowed).
+    pub fn set_time_offset(env: Env, secs: u64) {
+        let cfg = config(&env);
+        cfg.owner.require_auth();
+        if !cfg.demo_mode {
+            panic_with_error!(&env, Error::NotDemoMode);
+        }
+        if secs < time_offset(&env) {
+            panic_with_error!(&env, Error::TimeOffsetDecrease);
+        }
+        env.storage().instance().set(&DataKey::TimeOffset, &secs);
+        ttl::bump_instance(&env);
+    }
+
+    // ---------- views ----------
+
+    pub fn config(env: Env) -> Config {
+        config(&env)
+    }
+
+    pub fn breaker(env: Env) -> bool {
+        env.storage().instance().get(&DataKey::Breaker).unwrap_or(false)
+    }
+
+    pub fn required_reserve(env: Env) -> i128 {
+        required_reserve(&env, &config(&env))
+    }
+
+    pub fn liquid(env: Env) -> i128 {
+        liquid(&env, &config(&env))
+    }
+
+    pub fn deployed(env: Env) -> i128 {
+        deployed(&env)
+    }
+
+    pub fn total_assets(env: Env) -> i128 {
+        add_i128(&env, liquid(&env, &config(&env)), deployed(&env))
+    }
+
+    /// Unpaid occurrences due within `days` (overdue included), grouped by obligation in
+    /// due order per obligation (not globally sorted). Uses `price_unchecked` so the UI still
+    /// renders with a stale price.
+    pub fn ladder(env: Env, days: u32) -> Vec<LadderRow> {
+        let cfg = config(&env);
+        let t = now(&env);
+        let until = add_u64(&env, t, (days as u64) * DAY);
+        let horizon_end = add_u64(&env, t, cfg.horizon_secs);
+        let adapter = PriceSourceClient::new(&env, &cfg.price_adapter);
+        let mut rows = Vec::new(&env);
+        let mut cached: Option<(u32, PriceInfo)> = None;
+        for_each_occurrence(&env, until, |o, k, due| {
+            let p = match &cached {
+                Some((id, p)) if *id == o.id => p.clone(),
+                _ => {
+                    let p = adapter.price_unchecked(&o.currency);
+                    cached = Some((o.id, p.clone()));
+                    p
+                }
+            };
+            let usdc = occurrence_usdc(&env, o, due, &p);
+            rows.push_back(LadderRow {
+                id: o.id,
+                k,
+                due,
+                usdc,
+                reserve: apply_bps_up(&env, usdc, cfg.haircut_bps),
+                in_horizon: due <= horizon_end,
+            });
+        });
+        rows
+    }
+
+    pub fn obligation(env: Env, id: u32) -> Option<Obligation> {
+        load_obligation(&env, id)
+    }
+
+    /// Every obligation ever added (active, completed, cancelled), by id.
+    pub fn obligations(env: Env) -> Vec<Obligation> {
+        let next: u32 = env.storage().instance().get(&DataKey::NextId).unwrap_or(0);
+        let mut out = Vec::new(&env);
+        for id in 0..next {
+            if let Some(o) = load_obligation(&env, id) {
+                out.push_back(o);
+            }
+        }
+        out
+    }
+}
+
+#[cfg(test)]
+mod test;

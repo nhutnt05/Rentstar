@@ -1,0 +1,126 @@
+use soroban_sdk::{contractevent, contracttype, Address, String, Symbol};
+
+pub const DAY: u64 = 86_400;
+pub const YEAR: u64 = 365 * DAY;
+pub const MAX_OBLIGATIONS: u32 = 24;
+pub const MAX_COUNT: u32 = 36;
+pub const MIN_INTERVAL: u64 = 7 * DAY;
+/// Overflow budget for amount_local (docs/02 §2).
+pub const MAX_AMOUNT_LOCAL: i128 = 10_000_000_000_000;
+pub const MAX_LOCAL_DECIMALS: u32 = 18;
+pub const MAX_MEMO_LEN: u32 = 64;
+pub const MAX_INDEXATION_BPS: u32 = 10_000;
+
+/// Stored config; also the `init` argument (docs/02 calls it InitConfig).
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Config {
+    pub owner: Address,
+    pub agent: Option<Address>,
+    pub usdc: Address,
+    pub price_adapter: Address,
+    pub horizon_secs: u64,
+    pub haircut_bps: u32,
+    pub buffer: i128,
+    pub min_horizon_secs: u64,
+    pub min_haircut_bps: u32,
+    pub max_deploy_bps: u32,
+    pub pay_lead_secs: u64,
+    pub yield_enabled: bool,
+    pub demo_mode: bool,
+}
+
+#[contracttype]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Status {
+    Active,
+    Completed,
+    Cancelled,
+}
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Obligation {
+    pub id: u32,
+    pub payee: Address,
+    pub currency: Symbol,
+    pub amount_local: i128,
+    pub local_decimals: u32,
+    pub first_due: u64,
+    /// 0 = one-time (count must be 1); otherwise >= 7 days.
+    pub interval_secs: u64,
+    pub count: u32,
+    pub paid_count: u32,
+    /// Per contract year, counted from first_due (TR mode).
+    pub indexation_bps: u32,
+    pub created_at: u64,
+    pub memo: String,
+    pub status: Status,
+}
+
+/// One unpaid occurrence, for UI/tests.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct LadderRow {
+    pub id: u32,
+    pub k: u32,
+    pub due: u64,
+    /// USDC to pay at the current (unchecked) price, no haircut.
+    pub usdc: i128,
+    /// `usdc` with the haircut applied (what the reserve holds if inside the horizon).
+    pub reserve: i128,
+    pub in_horizon: bool,
+}
+
+#[contracttype]
+#[derive(Clone)]
+pub enum DataKey {
+    Config,
+    Adapters,
+    Breaker,
+    TimeOffset,
+    NextId,
+    Active,
+    Obligation(u32),
+}
+
+// ---------- Events (docs/02 §5.6) ----------
+
+#[contractevent(topics = ["deposit"], data_format = "single-value")]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Deposited {
+    #[topic]
+    pub owner: Address,
+    pub amount: i128,
+}
+
+#[contractevent(topics = ["withdraw"], data_format = "single-value")]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Withdrawn {
+    #[topic]
+    pub owner: Address,
+    pub amount: i128,
+}
+
+#[contractevent(topics = ["ob_add"], data_format = "single-value")]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ObligationAdded {
+    #[topic]
+    pub id: u32,
+    pub obligation: Obligation,
+}
+
+#[contractevent(topics = ["breaker"], data_format = "single-value")]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct BreakerSet {
+    pub on: bool,
+}
+
+#[contractevent(topics = ["policy"], data_format = "vec")]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PolicySet {
+    pub horizon_secs: u64,
+    pub haircut_bps: u32,
+    pub buffer: i128,
+    pub max_deploy_bps: u32,
+}

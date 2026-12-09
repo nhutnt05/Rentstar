@@ -46,6 +46,13 @@ pub trait Sep40 {
     fn prices(env: Env, asset: Asset, records: u32) -> Option<Vec<PriceData>>;
 }
 
+/// What RentstarVault calls on PriceAdapter (docs/02 §4).
+#[contractclient(name = "PriceSourceClient")]
+pub trait IPriceAdapter {
+    fn price(env: Env, currency: Symbol) -> PriceInfo;
+    fn price_unchecked(env: Env, currency: Symbol) -> PriceInfo;
+}
+
 /// Yield adapter interface (MockYieldPool implements it).
 #[contractclient(name = "YieldAdapterClient")]
 pub trait IYieldAdapter {
