@@ -50,8 +50,20 @@ fn ring_buffer_keeps_last_10_newest_first() {
     }
     let all = c.prices(&clp(), &50).unwrap();
     assert_eq!(all.len(), 10);
-    assert_eq!(all.get(0).unwrap(), PriceData { price: 1200, timestamp: 3600 });
-    assert_eq!(all.get(9).unwrap(), PriceData { price: 300, timestamp: 900 });
+    assert_eq!(
+        all.get(0).unwrap(),
+        PriceData {
+            price: 1200,
+            timestamp: 3600
+        }
+    );
+    assert_eq!(
+        all.get(9).unwrap(),
+        PriceData {
+            price: 300,
+            timestamp: 900
+        }
+    );
     let five = c.prices(&clp(), &5).unwrap();
     assert_eq!(five.len(), 5);
     assert_eq!(five.get(4).unwrap().price, 800);
@@ -84,15 +96,27 @@ fn assets_and_last_timestamp_across_assets() {
 fn set_price_rejects_non_newer_timestamp() {
     let (_env, c, _) = setup();
     c.set_price(&clp(), &100, &600);
-    assert_eq!(c.try_set_price(&clp(), &100, &600), Err(Ok(e(Error::InvalidPrice))));
-    assert_eq!(c.try_set_price(&clp(), &100, &300), Err(Ok(e(Error::InvalidPrice))));
+    assert_eq!(
+        c.try_set_price(&clp(), &100, &600),
+        Err(Ok(e(Error::InvalidPrice)))
+    );
+    assert_eq!(
+        c.try_set_price(&clp(), &100, &300),
+        Err(Ok(e(Error::InvalidPrice)))
+    );
 }
 
 #[test]
 fn set_price_rejects_non_positive_price() {
     let (_env, c, _) = setup();
-    assert_eq!(c.try_set_price(&clp(), &0, &600), Err(Ok(e(Error::InvalidPrice))));
-    assert_eq!(c.try_set_price(&clp(), &-5, &600), Err(Ok(e(Error::InvalidPrice))));
+    assert_eq!(
+        c.try_set_price(&clp(), &0, &600),
+        Err(Ok(e(Error::InvalidPrice)))
+    );
+    assert_eq!(
+        c.try_set_price(&clp(), &-5, &600),
+        Err(Ok(e(Error::InvalidPrice)))
+    );
 }
 
 #[test]
@@ -120,7 +144,13 @@ fn shock_scales_last_price_at_now() {
     c.set_price(&clp(), &105_000_000_000, &999_700);
     c.shock(&clp(), &1200);
     assert_eq!(env.auths()[0].0, admin);
-    assert_eq!(c.lastprice(&clp()).unwrap(), PriceData { price: 117_600_000_000, timestamp: 1_000_000 });
+    assert_eq!(
+        c.lastprice(&clp()).unwrap(),
+        PriceData {
+            price: 117_600_000_000,
+            timestamp: 1_000_000
+        }
+    );
     env.ledger().set_timestamp(1_000_005);
     c.shock(&clp(), &-1000);
     assert_eq!(c.lastprice(&clp()).unwrap().price, 105_840_000_000);
@@ -134,9 +164,27 @@ fn shock_scales_whole_history_keeping_timestamps() {
     c.shock(&clp(), &1200);
     let h = c.prices(&clp(), &10).unwrap();
     assert_eq!(h.len(), 3);
-    assert_eq!(h.get(0).unwrap(), PriceData { price: 2_240, timestamp: 1_000_000 });
-    assert_eq!(h.get(1).unwrap(), PriceData { price: 2_240, timestamp: 999_300 });
-    assert_eq!(h.get(2).unwrap(), PriceData { price: 1_120, timestamp: 999_000 });
+    assert_eq!(
+        h.get(0).unwrap(),
+        PriceData {
+            price: 2_240,
+            timestamp: 1_000_000
+        }
+    );
+    assert_eq!(
+        h.get(1).unwrap(),
+        PriceData {
+            price: 2_240,
+            timestamp: 999_300
+        }
+    );
+    assert_eq!(
+        h.get(2).unwrap(),
+        PriceData {
+            price: 1_120,
+            timestamp: 999_000
+        }
+    );
     assert_eq!(c.last_timestamp(), 1_000_000);
 }
 
@@ -152,14 +200,20 @@ fn shock_that_rounds_an_old_record_to_zero_fails() {
 #[test]
 fn shock_unknown_asset_fails() {
     let (_env, c, _) = setup();
-    assert_eq!(c.try_shock(&clp(), &1200), Err(Ok(e(Error::PriceUnavailable))));
+    assert_eq!(
+        c.try_shock(&clp(), &1200),
+        Err(Ok(e(Error::PriceUnavailable)))
+    );
 }
 
 #[test]
 fn shock_to_zero_or_same_ledger_fails() {
     let (_env, c, _) = setup();
     c.set_price(&clp(), &100, &999_000);
-    assert_eq!(c.try_shock(&clp(), &-10_000), Err(Ok(e(Error::InvalidPrice))));
+    assert_eq!(
+        c.try_shock(&clp(), &-10_000),
+        Err(Ok(e(Error::InvalidPrice)))
+    );
     c.shock(&clp(), &100);
     // second shock in the same ledger second: timestamp not newer
     assert_eq!(c.try_shock(&clp(), &100), Err(Ok(e(Error::InvalidPrice))));

@@ -22,7 +22,10 @@ impl LastOnlyOracle {
         14
     }
     pub fn lastprice(_env: Env, _asset: Asset) -> Option<PriceData> {
-        Some(PriceData { price: 777, timestamp: NOW - 10 })
+        Some(PriceData {
+            price: 777,
+            timestamp: NOW - 10,
+        })
     }
     pub fn prices(_env: Env, _asset: Asset, _records: u32) -> Option<Vec<PriceData>> {
         None
@@ -39,7 +42,12 @@ struct T {
 fn new_oracle(env: &Env, decimals: u32) -> MockSep40OracleClient<'static> {
     let id = env.register(MockSep40Oracle, ());
     let c = MockSep40OracleClient::new(env, &id);
-    c.init(&Address::generate(env), &Asset::Other(symbol_short!("USD")), &decimals, &300);
+    c.init(
+        &Address::generate(env),
+        &Asset::Other(symbol_short!("USD")),
+        &decimals,
+        &300,
+    );
     c
 }
 
@@ -51,7 +59,12 @@ fn setup() -> T {
     let adapter = PriceAdapterClient::new(&env, &env.register(PriceAdapter, ()));
     let admin = Address::generate(&env);
     adapter.init(&admin, &oracle.address, &MAX_AGE);
-    T { env, oracle, adapter, admin }
+    T {
+        env,
+        oracle,
+        adapter,
+        admin,
+    }
 }
 
 fn clp() -> Symbol {
@@ -62,7 +75,11 @@ fn clp() -> Symbol {
 fn feed(o: &MockSep40OracleClient, cur: Symbol, prices: &[i128]) {
     let n = prices.len() as u64;
     for (i, p) in prices.iter().enumerate() {
-        o.set_price(&Asset::Other(cur.clone()), p, &(NOW - (n - 1 - i as u64) * 300));
+        o.set_price(
+            &Asset::Other(cur.clone()),
+            p,
+            &(NOW - (n - 1 - i as u64) * 300),
+        );
     }
 }
 
@@ -71,7 +88,14 @@ fn median_of_five() {
     let t = setup();
     feed(&t.oracle, clp(), &[100, 300, 200, 500, 400]);
     let p = t.adapter.price(&clp());
-    assert_eq!(p, PriceInfo { price: 300, decimals: 14, timestamp: NOW });
+    assert_eq!(
+        p,
+        PriceInfo {
+            price: 300,
+            decimals: 14,
+            timestamp: NOW
+        }
+    );
 }
 
 #[test]
@@ -109,14 +133,27 @@ fn falls_back_to_lastprice() {
     let t = setup();
     let id = t.env.register(LastOnlyOracle, ());
     t.adapter.set_source(&id);
-    assert_eq!(t.adapter.price(&clp()), PriceInfo { price: 777, decimals: 14, timestamp: NOW - 10 });
+    assert_eq!(
+        t.adapter.price(&clp()),
+        PriceInfo {
+            price: 777,
+            decimals: 14,
+            timestamp: NOW - 10
+        }
+    );
 }
 
 #[test]
 fn unknown_currency_is_unavailable() {
     let t = setup();
-    assert_eq!(t.adapter.try_price(&clp()), Err(Ok(e(Error::PriceUnavailable))));
-    assert_eq!(t.adapter.try_price_unchecked(&clp()), Err(Ok(e(Error::PriceUnavailable))));
+    assert_eq!(
+        t.adapter.try_price(&clp()),
+        Err(Ok(e(Error::PriceUnavailable)))
+    );
+    assert_eq!(
+        t.adapter.try_price_unchecked(&clp()),
+        Err(Ok(e(Error::PriceUnavailable)))
+    );
 }
 
 #[test]
@@ -145,7 +182,8 @@ fn currency_source_override_and_reset() {
     feed(&t.oracle, clp(), &[100]);
     let other = new_oracle(&t.env, 14);
     feed(&other, clp(), &[200]);
-    t.adapter.set_currency_source(&clp(), &Some(other.address.clone()));
+    t.adapter
+        .set_currency_source(&clp(), &Some(other.address.clone()));
     assert_eq!(t.adapter.price(&clp()).price, 200);
     t.adapter.set_currency_source(&clp(), &None);
     assert_eq!(t.adapter.price(&clp()).price, 100);
@@ -185,10 +223,21 @@ fn set_source_without_auth_panics() {
 fn single_shock_moves_median_then_relayer_takes_over() {
     let t = setup();
     let a = Asset::Other(clp());
-    feed(&t.oracle, clp(), &[100_000, 100_000, 100_000, 100_000, 100_000]);
+    feed(
+        &t.oracle,
+        clp(),
+        &[100_000, 100_000, 100_000, 100_000, 100_000],
+    );
     t.env.ledger().set_timestamp(NOW + 5);
     t.oracle.shock(&a, &1200);
-    assert_eq!(t.adapter.price(&clp()), PriceInfo { price: 112_000, decimals: 14, timestamp: NOW + 5 });
+    assert_eq!(
+        t.adapter.price(&clp()),
+        PriceInfo {
+            price: 112_000,
+            decimals: 14,
+            timestamp: NOW + 5
+        }
+    );
     for i in 1..=3u64 {
         t.oracle.set_price(&a, &100_000, &(NOW + 5 + i * 300));
     }

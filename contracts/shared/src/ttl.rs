@@ -12,5 +12,7 @@ pub fn bump_instance(env: &Env) {
 }
 
 pub fn bump_persistent<K: IntoVal<Env, Val>>(env: &Env, key: &K) {
-    env.storage().persistent().extend_ttl(key, BUMP_THRESHOLD, BUMP_TO);
+    env.storage()
+        .persistent()
+        .extend_ttl(key, BUMP_THRESHOLD, BUMP_TO);
 }

@@ -1,0 +1,21 @@
+{
+  "name": "@rentstar/scripts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "vitest run --passWithNoTests",
+    "recycle": "tsx --env-file-if-exists=../.env recycle.ts",
+    "deploy:testnet": "tsx --env-file-if-exists=../.env deploy.ts",
+    "bindings": "tsx --env-file-if-exists=../.env bindings.ts",
+    "seed": "tsx --env-file-if-exists=../.env seed.ts",
+    "relayer": "tsx --env-file-if-exists=../.env relayer.ts"
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "17.5.0"
+  },
+  "devDependencies": {
+    "tsx": "4.23.15"
+  }
+}

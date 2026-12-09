@@ -53,11 +53,19 @@ fn fetch(env: &Env, currency: Symbol) -> PriceInfo {
         if n > 0 {
             let used = &mut buf[..n];
             used.sort_unstable();
-            return PriceInfo { price: used[n / 2], decimals, timestamp: ts };
+            return PriceInfo {
+                price: used[n / 2],
+                decimals,
+                timestamp: ts,
+            };
         }
     }
     match src.lastprice(&asset) {
-        Some(p) if p.price > 0 => PriceInfo { price: p.price, decimals, timestamp: p.timestamp },
+        Some(p) if p.price > 0 => PriceInfo {
+            price: p.price,
+            decimals,
+            timestamp: p.timestamp,
+        },
         _ => panic_with_error!(env, Error::PriceUnavailable),
     }
 }

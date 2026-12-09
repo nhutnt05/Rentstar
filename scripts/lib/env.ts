@@ -1,0 +1,57 @@
+// Env, network config and identity keys for the demo scripts.
+// Secrets come from `<NAME>_SECRET` in .env, else from the Stellar CLI identity
+// of the same name (`stellar keys secret <name>`). Never printed.
+import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { Keypair, Networks } from "@stellar/stellar-sdk";
+
+export function env(name: string): string {
+  const v = process.env[name]?.trim();
+  if (!v) throw new Error(`missing env ${name} (see .env.example)`);
+  return v;
+}
+
+export const TESTNET = {
+  rpcUrl: process.env.TESTNET_RPC_URL?.trim() || "https://soroban-testnet.stellar.org",
+  networkPassphrase: Networks.TESTNET,
+};
+
+export const MAINNET = {
+  rpcUrl: process.env.MAINNET_RPC_URL?.trim() || "https://mainnet.sorobanrpc.com",
+  networkPassphrase: Networks.PUBLIC,
+};
+
+const WIN_CLI = "C:/Program Files (x86)/Stellar CLI/stellar.exe";
+
+/** Stellar CLI binary: STELLAR_BIN, else the winget install path on Windows, else `stellar` on PATH. */
+export function stellarBin(): string {
+  if (process.env.STELLAR_BIN) return process.env.STELLAR_BIN;
+  if (process.platform === "win32" && existsSync(WIN_CLI)) return WIN_CLI;
+  return "stellar";
+}
+
+/** Runs the Stellar CLI and returns trimmed stdout. Logs (stderr) are passed through. */
+export function stellar(args: string[]): string {
+  return execFileSync(stellarBin(), args, {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "inherit"],
+    maxBuffer: 16 * 1024 * 1024,
+  }).trim();
+}
+
+export type Role = "admin" | "relayer" | "keeper" | "agent" | "tenant" | "landlord";
+export const ROLES: Role[] = ["admin", "relayer", "keeper", "agent", "tenant", "landlord"];
+
+const cache = new Map<Role, Keypair>();
+
+export function keypair(role: Role): Keypair {
+  const hit = cache.get(role);
+  if (hit) return hit;
+  const fromEnv = process.env[`${role.toUpperCase()}_SECRET`]?.trim();
+  const secret = fromEnv || stellar(["keys", "secret", role]);
+  const kp = Keypair.fromSecret(secret);
+  cache.set(role, kp);
+  return kp;
+}
+
+export const address = (role: Role): string => keypair(role).publicKey();

@@ -1,8 +1,25 @@
 {
   "name": "rentstar",
   "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "scripts": {
     "contracts:build": "stellar contract build --manifest-path contracts/Cargo.toml",
-    "contracts:test": "cargo test --manifest-path contracts/Cargo.toml"
+    "contracts:test": "cargo test --manifest-path contracts/Cargo.toml",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "recycle": "pnpm --filter @rentstar/scripts recycle",
+    "deploy:testnet": "pnpm --filter @rentstar/scripts deploy:testnet",
+    "bindings": "pnpm --filter @rentstar/scripts bindings",
+    "seed:demo": "pnpm --filter @rentstar/scripts seed",
+    "relayer": "pnpm --filter @rentstar/scripts relayer",
+    "demo:reset": "pnpm recycle && pnpm contracts:build && pnpm deploy:testnet && pnpm bindings && pnpm seed:demo"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
   }
 }

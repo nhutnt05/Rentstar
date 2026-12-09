@@ -24,7 +24,9 @@ enum DataKey {
 pub struct MockSep40Oracle;
 
 fn history(env: &Env, asset: &Asset) -> Option<Vec<PriceData>> {
-    env.storage().persistent().get(&DataKey::History(asset.clone()))
+    env.storage()
+        .persistent()
+        .get(&DataKey::History(asset.clone()))
 }
 
 fn require_admin(env: &Env) {
@@ -116,7 +118,9 @@ impl MockSep40Oracle {
 
     /// Exact match or the latest record with timestamp <= `timestamp`.
     pub fn price(env: Env, asset: Asset, timestamp: u64) -> Option<PriceData> {
-        history(&env, &asset)?.iter().find(|p| p.timestamp <= timestamp)
+        history(&env, &asset)?
+            .iter()
+            .find(|p| p.timestamp <= timestamp)
     }
 
     // ----- admin -----
@@ -148,10 +152,15 @@ impl MockSep40Oracle {
         };
         let mut scaled: Vec<PriceData> = Vec::new(&env);
         for p in h.iter() {
-            scaled.push_back(PriceData { price: scale(p.price), timestamp: p.timestamp });
+            scaled.push_back(PriceData {
+                price: scale(p.price),
+                timestamp: p.timestamp,
+            });
         }
         let new_price = scaled.first().unwrap().price;
-        env.storage().persistent().set(&DataKey::History(asset.clone()), &scaled);
+        env.storage()
+            .persistent()
+            .set(&DataKey::History(asset.clone()), &scaled);
         push(&env, asset, new_price, env.ledger().timestamp());
     }
 }

@@ -4,7 +4,7 @@
 //! Day 4: agent_execute.
 //!
 //! Invariant: after every operation that lowers liquid USDC, `liquid() >= required_reserve()`,
-//! enforced by the single private fn `assert_ladder`.
+//! enforced by the single private fn `assert_ladder`. Exception: `pay()` (docs/02 §5.4 notes).
 
 mod types;
 pub use types::*;
@@ -35,11 +35,17 @@ fn save_config(env: &Env, cfg: &Config) {
 }
 
 fn adapters(env: &Env) -> Vec<Address> {
-    env.storage().instance().get(&DataKey::Adapters).unwrap_or(Vec::new(env))
+    env.storage()
+        .instance()
+        .get(&DataKey::Adapters)
+        .unwrap_or(Vec::new(env))
 }
 
 fn active(env: &Env) -> Vec<u32> {
-    env.storage().instance().get(&DataKey::Active).unwrap_or(Vec::new(env))
+    env.storage()
+        .instance()
+        .get(&DataKey::Active)
+        .unwrap_or(Vec::new(env))
 }
 
 fn load_obligation(env: &Env, id: u32) -> Option<Obligation> {
@@ -53,7 +59,10 @@ fn save_obligation(env: &Env, o: &Obligation) {
 }
 
 fn time_offset(env: &Env) -> u64 {
-    env.storage().instance().get(&DataKey::TimeOffset).unwrap_or(0)
+    env.storage()
+        .instance()
+        .get(&DataKey::TimeOffset)
+        .unwrap_or(0)
 }
 
 fn now(env: &Env) -> u64 {
@@ -64,11 +73,13 @@ fn now(env: &Env) -> u64 {
 }
 
 fn add_u64(env: &Env, a: u64, b: u64) -> u64 {
-    a.checked_add(b).unwrap_or_else(|| panic_with_error!(env, Error::MathOverflow))
+    a.checked_add(b)
+        .unwrap_or_else(|| panic_with_error!(env, Error::MathOverflow))
 }
 
 fn add_i128(env: &Env, a: i128, b: i128) -> i128 {
-    a.checked_add(b).unwrap_or_else(|| panic_with_error!(env, Error::MathOverflow))
+    a.checked_add(b)
+        .unwrap_or_else(|| panic_with_error!(env, Error::MathOverflow))
 }
 
 fn usdc(env: &Env, cfg: &Config) -> TokenClient<'static> {
@@ -191,7 +202,11 @@ fn remove_active(env: &Env, id: u32) {
 /// the vault is the direct invoker).
 fn recall_from(env: &Env, adapter: &Address, amount: i128) {
     YieldAdapterClient::new(env, adapter).withdraw(&env.current_contract_address(), &amount);
-    Recalled { adapter: adapter.clone(), amount }.publish(env);
+    Recalled {
+        adapter: adapter.clone(),
+        amount,
+    }
+    .publish(env);
 }
 
 /// Recall up to `need` from allow-listed adapters in order, skipping paused ones.
@@ -228,6 +243,65 @@ fn first_due_in_horizon(env: &Env, cfg: &Config) -> u64 {
     first
 }
 
+/// deploy_excess checks + transfer, WITHOUT the final ladder check (callers end with assert_ladder).
+fn deploy(env: &Env, cfg: &Config, adapter: Address, amount: i128) {
+    positive(env, amount);
+    if breaker(env) {
+        panic_with_error!(env, Error::BreakerOn);
+    }
+    if !cfg.yield_enabled {
+        panic_with_error!(env, Error::YieldDisabled);
+    }
+    require_allowed(env, &adapter);
+    let pool = YieldAdapterClient::new(env, &adapter);
+    if pool.is_paused() {
+        panic_with_error!(env, Error::AdapterPaused);
+    }
+    // Fresh price: required_reserve uses the staleness-checked price (panics StalePrice).
+    required_reserve(env, cfg);
+    // Exposure: (deployed + amount) <= max_deploy_bps of total assets (total is unchanged by the move).
+    let total = add_i128(env, liquid(env, cfg), deployed(env));
+    let after = add_i128(env, deployed(env), amount);
+    let lhs = after
+        .checked_mul(10_000)
+        .unwrap_or_else(|| panic_with_error!(env, Error::MathOverflow));
+    let rhs = total
+        .checked_mul(cfg.max_deploy_bps as i128)
+        .unwrap_or_else(|| panic_with_error!(env, Error::MathOverflow));
+    if lhs > rhs {
+        panic_with_error!(env, Error::ExposureLimit);
+    }
+    // Transfer: the adapter pulls USDC with token.transfer(vault -> adapter); that call is one
+    // level below us, so authorize it explicitly.
+    let me = env.current_contract_address();
+    env.authorize_as_current_contract(vec![
+        env,
+        InvokerContractAuthEntry::Contract(SubContractInvocation {
+            context: ContractContext {
+                contract: cfg.usdc.clone(),
+                fn_name: Symbol::new(env, "transfer"),
+                args: vec![
+                    env,
+                    me.into_val(env),
+                    adapter.into_val(env),
+                    amount.into_val(env),
+                ],
+            },
+            sub_invocations: vec![env],
+        }),
+    ]);
+    pool.deposit(&me, &amount);
+    ttl::bump_instance(env);
+    Deployed { adapter, amount }.publish(env);
+}
+
+fn breaker(env: &Env) -> bool {
+    env.storage()
+        .instance()
+        .get(&DataKey::Breaker)
+        .unwrap_or(false)
+}
+
 /// THE ladder check. Every function that lowers liquid USDC ends with this.
 fn assert_ladder(env: &Env, cfg: &Config) {
     if liquid(env, cfg) < required_reserve(env, cfg) {
@@ -247,8 +321,12 @@ impl RentstarVault {
         env.storage().instance().set(&DataKey::Breaker, &false);
         env.storage().instance().set(&DataKey::TimeOffset, &0u64);
         env.storage().instance().set(&DataKey::NextId, &0u32);
-        env.storage().instance().set(&DataKey::Active, &Vec::<u32>::new(&env));
-        env.storage().instance().set(&DataKey::Adapters, &Vec::<Address>::new(&env));
+        env.storage()
+            .instance()
+            .set(&DataKey::Active, &Vec::<u32>::new(&env));
+        env.storage()
+            .instance()
+            .set(&DataKey::Adapters, &Vec::<Address>::new(&env));
     }
 
     /// `ledger.timestamp + time_offset`.
@@ -262,7 +340,11 @@ impl RentstarVault {
         positive(&env, amount);
         usdc(&env, &cfg).transfer(&cfg.owner, &env.current_contract_address(), &amount);
         ttl::bump_instance(&env);
-        Deposited { owner: cfg.owner, amount }.publish(&env);
+        Deposited {
+            owner: cfg.owner,
+            amount,
+        }
+        .publish(&env);
     }
 
     /// Owner withdraws excess only: ends with `assert_ladder`.
@@ -272,7 +354,11 @@ impl RentstarVault {
         positive(&env, amount);
         usdc(&env, &cfg).transfer(&env.current_contract_address(), &cfg.owner, &amount);
         ttl::bump_instance(&env);
-        Withdrawn { owner: cfg.owner.clone(), amount }.publish(&env);
+        Withdrawn {
+            owner: cfg.owner.clone(),
+            amount,
+        }
+        .publish(&env);
         assert_ladder(&env, &cfg);
     }
 
@@ -297,7 +383,11 @@ impl RentstarVault {
             && local_decimals <= MAX_LOCAL_DECIMALS
             && first_due >= t
             && (1..=MAX_COUNT).contains(&count)
-            && if interval_secs == 0 { count == 1 } else { interval_secs >= MIN_INTERVAL }
+            && if interval_secs == 0 {
+                count == 1
+            } else {
+                interval_secs >= MIN_INTERVAL
+            }
             && indexation_bps <= MAX_INDEXATION_BPS
             && memo.len() <= MAX_MEMO_LEN
             && payee != env.current_contract_address();
@@ -337,7 +427,13 @@ impl RentstarVault {
     }
 
     /// Owner only. All params validated against the floors; ends with `assert_ladder`.
-    pub fn set_policy(env: Env, horizon_secs: u64, haircut_bps: u32, buffer: i128, max_deploy_bps: u32) {
+    pub fn set_policy(
+        env: Env,
+        horizon_secs: u64,
+        haircut_bps: u32,
+        buffer: i128,
+        max_deploy_bps: u32,
+    ) {
         let mut cfg = config(&env);
         cfg.owner.require_auth();
         cfg.horizon_secs = horizon_secs;
@@ -346,7 +442,13 @@ impl RentstarVault {
         cfg.max_deploy_bps = max_deploy_bps;
         validate_policy(&env, &cfg);
         save_config(&env, &cfg);
-        PolicySet { horizon_secs, haircut_bps, buffer, max_deploy_bps }.publish(&env);
+        PolicySet {
+            horizon_secs,
+            haircut_bps,
+            buffer,
+            max_deploy_bps,
+        }
+        .publish(&env);
         assert_ladder(&env, &cfg);
     }
 
@@ -394,7 +496,8 @@ impl RentstarVault {
     /// Owner and payee must both sign. Active only (Completed -> AlreadyCompleted).
     pub fn cancel_obligation(env: Env, id: u32) {
         let cfg = config(&env);
-        let mut o = load_obligation(&env, id).unwrap_or_else(|| panic_with_error!(&env, Error::InvalidObligation));
+        let mut o = load_obligation(&env, id)
+            .unwrap_or_else(|| panic_with_error!(&env, Error::InvalidObligation));
         cfg.owner.require_auth();
         o.payee.require_auth();
         match o.status {
@@ -430,7 +533,9 @@ impl RentstarVault {
     pub fn remove_adapter(env: Env, adapter: Address) {
         config(&env).owner.require_auth();
         let mut list = adapters(&env);
-        let i = list.first_index_of(&adapter).unwrap_or_else(|| panic_with_error!(&env, Error::AdapterNotAllowed));
+        let i = list
+            .first_index_of(&adapter)
+            .unwrap_or_else(|| panic_with_error!(&env, Error::AdapterNotAllowed));
         if YieldAdapterClient::new(&env, &adapter).balance(&env.current_contract_address()) != 0 {
             panic_with_error!(&env, Error::AdapterNotEmpty);
         }
@@ -444,45 +549,40 @@ impl RentstarVault {
     pub fn deploy_excess(env: Env, caller: Address, adapter: Address, amount: i128) {
         let cfg = config(&env);
         require_owner_or_agent(&env, &cfg, &caller);
-        positive(&env, amount);
-        if Self::breaker(env.clone()) {
-            panic_with_error!(&env, Error::BreakerOn);
+        deploy(&env, &cfg, adapter, amount);
+        assert_ladder(&env, &cfg);
+    }
+
+    /// Agent only. Params >= floors (BelowFloor); adapters allow-listed; apply horizon/haircut,
+    /// then optional recall, then optional deploy (same checks as deploy_excess); ends with
+    /// assert_ladder; emits ("agent", agent) -> AgentParams.
+    pub fn agent_execute(env: Env, p: AgentParams) {
+        let mut cfg = config(&env);
+        let agent = cfg
+            .agent
+            .clone()
+            .unwrap_or_else(|| panic_with_error!(&env, Error::NotAuthorized));
+        agent.require_auth();
+        if p.horizon_secs < cfg.min_horizon_secs || p.haircut_bps < cfg.min_haircut_bps {
+            panic_with_error!(&env, Error::BelowFloor);
         }
-        if !cfg.yield_enabled {
-            panic_with_error!(&env, Error::YieldDisabled);
+        if let Some(a) = &p.recall_adapter {
+            require_allowed(&env, a);
         }
-        require_allowed(&env, &adapter);
-        let pool = YieldAdapterClient::new(&env, &adapter);
-        if pool.is_paused() {
-            panic_with_error!(&env, Error::AdapterPaused);
+        if let Some(a) = &p.deploy_adapter {
+            require_allowed(&env, a);
         }
-        // Fresh price: required_reserve uses the staleness-checked price (panics StalePrice).
-        required_reserve(&env, &cfg);
-        // Exposure: (deployed + amount) <= max_deploy_bps of total assets (total is unchanged by the move).
-        let total = add_i128(&env, liquid(&env, &cfg), deployed(&env));
-        let after = add_i128(&env, deployed(&env), amount);
-        let lhs = after.checked_mul(10_000).unwrap_or_else(|| panic_with_error!(&env, Error::MathOverflow));
-        let rhs = total.checked_mul(cfg.max_deploy_bps as i128).unwrap_or_else(|| panic_with_error!(&env, Error::MathOverflow));
-        if lhs > rhs {
-            panic_with_error!(&env, Error::ExposureLimit);
+        cfg.horizon_secs = p.horizon_secs;
+        cfg.haircut_bps = p.haircut_bps;
+        save_config(&env, &cfg);
+        if let Some(a) = p.recall_adapter.clone() {
+            positive(&env, p.recall_amount);
+            recall_from(&env, &a, p.recall_amount);
         }
-        // Transfer: the adapter pulls USDC with token.transfer(vault -> adapter); that call is one
-        // level below us, so authorize it explicitly.
-        let me = env.current_contract_address();
-        env.authorize_as_current_contract(vec![
-            &env,
-            InvokerContractAuthEntry::Contract(SubContractInvocation {
-                context: ContractContext {
-                    contract: cfg.usdc.clone(),
-                    fn_name: Symbol::new(&env, "transfer"),
-                    args: vec![&env, me.into_val(&env), adapter.into_val(&env), amount.into_val(&env)],
-                },
-                sub_invocations: vec![&env],
-            }),
-        ]);
-        pool.deposit(&me, &amount);
-        ttl::bump_instance(&env);
-        Deployed { adapter, amount }.publish(&env);
+        if let Some(a) = p.deploy_adapter.clone() {
+            deploy(&env, &cfg, a, p.deploy_amount);
+        }
+        AgentExecuted { agent, params: p }.publish(&env);
         assert_ladder(&env, &cfg);
     }
 
@@ -510,7 +610,11 @@ impl RentstarVault {
         recall_up_to(&env, target);
         let liq = liquid(&env, &cfg);
         if liq < required {
-            TopUpRequired { shortfall: required - liq, first_due: first_due_in_horizon(&env, &cfg) }.publish(&env);
+            TopUpRequired {
+                shortfall: required - liq,
+                first_due: first_due_in_horizon(&env, &cfg),
+            }
+            .publish(&env);
         }
         ttl::bump_instance(&env);
     }
@@ -521,7 +625,8 @@ impl RentstarVault {
     /// reserve was held for, and rent must not fail because of an unrelated shortfall.
     pub fn pay(env: Env, id: u32) {
         let cfg = config(&env);
-        let mut o = load_obligation(&env, id).unwrap_or_else(|| panic_with_error!(&env, Error::InvalidObligation));
+        let mut o = load_obligation(&env, id)
+            .unwrap_or_else(|| panic_with_error!(&env, Error::InvalidObligation));
         match o.status {
             Status::Active => {}
             Status::Completed => panic_with_error!(&env, Error::AlreadyCompleted),
@@ -550,7 +655,15 @@ impl RentstarVault {
         }
         save_obligation(&env, &o);
         ttl::bump_instance(&env);
-        Paid { id, k, usdc: amount, price: p.price, due, paid_at: t }.publish(&env);
+        Paid {
+            id,
+            k,
+            usdc: amount,
+            price: p.price,
+            due,
+            paid_at: t,
+        }
+        .publish(&env);
     }
 
     // ---------- views ----------
@@ -564,7 +677,7 @@ impl RentstarVault {
     }
 
     pub fn breaker(env: Env) -> bool {
-        env.storage().instance().get(&DataKey::Breaker).unwrap_or(false)
+        breaker(&env)
     }
 
     pub fn required_reserve(env: Env) -> i128 {

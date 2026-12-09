@@ -38,7 +38,11 @@ pub fn pow10(env: &Env, n: u32) -> i128 {
 
 /// Local minor units -> USDC base units (7 dp), rounded UP.
 pub fn to_usdc(env: &Env, amount_local: i128, local_dec: u32, price: i128, price_dec: u32) -> i128 {
-    let num = mul(env, mul(env, amount_local, price), pow10(env, USDC_DECIMALS));
+    let num = mul(
+        env,
+        mul(env, amount_local, price),
+        pow10(env, USDC_DECIMALS),
+    );
     let den = mul(env, pow10(env, local_dec), pow10(env, price_dec));
     ceil_div(env, num, den)
 }

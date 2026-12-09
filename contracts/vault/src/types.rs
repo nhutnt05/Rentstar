@@ -61,6 +61,20 @@ pub struct Obligation {
     pub status: Status,
 }
 
+/// Agent proposal applied by `agent_execute` (docs/02 §5.2). The spec's
+/// `deploy/recall: Option<(Address, i128)>` is flattened (Option<tuple/struct> fields cannot be
+/// converted to XDR in SDK testutils): `*_adapter = None` means no move; amount is then ignored.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AgentParams {
+    pub horizon_secs: u64,
+    pub haircut_bps: u32,
+    pub deploy_adapter: Option<Address>,
+    pub deploy_amount: i128,
+    pub recall_adapter: Option<Address>,
+    pub recall_amount: i128,
+}
+
 /// One unpaid occurrence, for UI/tests.
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -169,4 +183,12 @@ pub struct Paid {
     pub price: i128,
     pub due: u64,
     pub paid_at: u64,
+}
+
+#[contractevent(topics = ["agent"], data_format = "single-value")]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AgentExecuted {
+    #[topic]
+    pub agent: Address,
+    pub params: AgentParams,
 }

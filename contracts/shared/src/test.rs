@@ -7,7 +7,10 @@ use std::string::String;
 const VECTORS: &str = include_str!("../../../fixtures/math_vectors.json");
 
 fn int(v: &serde_json::Value, k: &str) -> i128 {
-    v[k].as_str().unwrap_or_else(|| panic!("{k} must be a string")).parse().unwrap()
+    v[k].as_str()
+        .unwrap_or_else(|| panic!("{k} must be a string"))
+        .parse()
+        .unwrap()
 }
 fn small(v: &serde_json::Value, k: &str) -> Option<u32> {
     v.get(k).map(|x| x.as_u64().unwrap() as u32)
@@ -21,7 +24,12 @@ fn math_vectors_match_fixture() {
     assert!(vectors.len() >= 10);
     for v in vectors {
         let name: String = v["name"].as_str().unwrap().into();
-        let (a, ld, p, pd) = (int(v, "amount_local"), small(v, "local_dec").unwrap(), int(v, "price"), small(v, "price_dec").unwrap());
+        let (a, ld, p, pd) = (
+            int(v, "amount_local"),
+            small(v, "local_dec").unwrap(),
+            int(v, "price"),
+            small(v, "price_dec").unwrap(),
+        );
         let got = match (small(v, "bps"), small(v, "years")) {
             (Some(b), Some(y)) => to_usdc(&env, index_amount(&env, a, b, y), ld, p, pd),
             (Some(b), None) => apply_bps_up(&env, to_usdc(&env, a, ld, p, pd), b),
@@ -35,7 +43,10 @@ fn math_vectors_match_fixture() {
 #[test]
 fn spec_clp_example() {
     // docs/02 §2: 450,000 CLP at 0.00105 USD/CLP -> 472.5 USDC.
-    assert_eq!(to_usdc(&Env::default(), 450_000, 0, 105_000_000_000, 14), 4_725_000_000);
+    assert_eq!(
+        to_usdc(&Env::default(), 450_000, 0, 105_000_000_000, 14),
+        4_725_000_000
+    );
 }
 
 #[test]
@@ -56,7 +67,10 @@ fn bps_up_and_index() {
     assert_eq!(apply_bps_up(&env, 5, 0), 5);
     assert_eq!(index_amount(&env, 10_000, 3113, 1), 13_113);
     assert_eq!(index_amount(&env, 10_000, 3113, 0), 10_000);
-    assert_eq!(index_amount(&env, 10_000, 3113, 5), index_amount(&env, 10_000, 3113, 99));
+    assert_eq!(
+        index_amount(&env, 10_000, 3113, 5),
+        index_amount(&env, 10_000, 3113, 99)
+    );
 }
 
 #[test]

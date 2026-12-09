@@ -2,8 +2,7 @@ extern crate std;
 
 use super::*;
 use soroban_sdk::{
-    contract, contractimpl,
-    testutils::Address as _,
+    testutils::{Address as _, Ledger},
     token::{StellarAssetClient, TokenClient},
     Env,
 };
@@ -11,33 +10,19 @@ use soroban_sdk::{
 const USDC: i128 = 10_000_000; // 1 USDC = 1e7 base units
 const DAY: u64 = 86_400;
 
-/// Stand-in for the vault's `now()`.
-#[contract]
-struct TestClock;
-
-#[contractimpl]
-impl TestClock {
-    pub fn set(env: Env, t: u64) {
-        env.storage().instance().set(&0u32, &t);
-    }
-    pub fn now(env: Env) -> u64 {
-        env.storage().instance().get(&0u32).unwrap_or(0)
-    }
-}
-
 struct T {
     env: Env,
     pool: MockYieldPoolClient<'static>,
     token: TokenClient<'static>,
     mint: StellarAssetClient<'static>,
-    clock: TestClockClient<'static>,
     admin: Address,
     vault: Address,
 }
 
 impl T {
     fn advance(&self, secs: u64) {
-        self.clock.set(&(self.clock.now() + secs));
+        self.pool
+            .set_time_offset(&(self.pool.now() - 1_000_000 + secs));
     }
 }
 
@@ -48,13 +33,19 @@ fn setup(apy: u32) -> T {
     let sac = env.register_stellar_asset_contract_v2(Address::generate(&env));
     let token = TokenClient::new(&env, &sac.address());
     let mint = StellarAssetClient::new(&env, &sac.address());
-    let clock = TestClockClient::new(&env, &env.register(TestClock, ()));
-    clock.set(&1_000_000);
+    env.ledger().set_timestamp(1_000_000);
     let pool = MockYieldPoolClient::new(&env, &env.register(MockYieldPool, ()));
-    pool.init(&admin, &sac.address(), &clock.address, &apy);
+    pool.init(&admin, &sac.address(), &apy);
     let vault = Address::generate(&env);
     mint.mint(&vault, &(1_000 * USDC));
-    T { env, pool, token, mint, clock, admin, vault }
+    T {
+        env,
+        pool,
+        token,
+        mint,
+        admin,
+        vault,
+    }
 }
 
 /// Admin seeds `amount` of interest USDC into the pool.
@@ -120,7 +111,10 @@ fn withdraw_when_paused_fails_then_works_after_unpause() {
     t.pool.deposit(&t.vault, &(10 * USDC));
     t.pool.pause();
     assert!(t.pool.is_paused());
-    assert_eq!(t.pool.try_withdraw(&t.vault, &USDC), Err(Ok(e(Error::AdapterPaused))));
+    assert_eq!(
+        t.pool.try_withdraw(&t.vault, &USDC),
+        Err(Ok(e(Error::AdapterPaused)))
+    );
     t.pool.unpause();
     assert_eq!(t.pool.withdraw(&t.vault, &USDC), USDC);
 }
@@ -129,7 +123,10 @@ fn withdraw_when_paused_fails_then_works_after_unpause() {
 fn withdraw_more_than_balance_fails() {
     let t = setup(800);
     t.pool.deposit(&t.vault, &(10 * USDC));
-    assert_eq!(t.pool.try_withdraw(&t.vault, &(11 * USDC)), Err(Ok(e(Error::InsufficientLiquidity))));
+    assert_eq!(
+        t.pool.try_withdraw(&t.vault, &(11 * USDC)),
+        Err(Ok(e(Error::InsufficientLiquidity)))
+    );
 }
 
 #[test]
@@ -138,21 +135,30 @@ fn withdraw_interest_without_seed_fails() {
     t.pool.deposit(&t.vault, &(100 * USDC));
     t.advance(365 * DAY);
     // owed 108, pool holds 100 (no interest seed)
-    assert_eq!(t.pool.try_withdraw(&t.vault, &(108 * USDC)), Err(Ok(e(Error::InsufficientLiquidity))));
+    assert_eq!(
+        t.pool.try_withdraw(&t.vault, &(108 * USDC)),
+        Err(Ok(e(Error::InsufficientLiquidity)))
+    );
     assert_eq!(t.pool.withdraw(&t.vault, &(100 * USDC)), 100 * USDC);
 }
 
 #[test]
 fn non_positive_amounts_fail() {
     let t = setup(800);
-    assert_eq!(t.pool.try_deposit(&t.vault, &0), Err(Ok(e(Error::InvalidAmount))));
-    assert_eq!(t.pool.try_withdraw(&t.vault, &-1), Err(Ok(e(Error::InvalidAmount))));
+    assert_eq!(
+        t.pool.try_deposit(&t.vault, &0),
+        Err(Ok(e(Error::InvalidAmount)))
+    );
+    assert_eq!(
+        t.pool.try_withdraw(&t.vault, &-1),
+        Err(Ok(e(Error::InvalidAmount)))
+    );
 }
 
 #[test]
 fn init_twice_fails() {
     let t = setup(800);
-    let r = t.pool.try_init(&t.admin, &t.token.address, &t.clock.address, &800);
+    let r = t.pool.try_init(&t.admin, &t.token.address, &800);
     assert_eq!(r, Err(Ok(e(Error::AlreadyInitialized))));
 }
 
@@ -168,14 +174,18 @@ fn set_apy_is_not_retroactive() {
 }
 
 #[test]
-fn set_clock_switches_time_source() {
+fn time_offset_is_admin_only_and_monotonic() {
     let t = setup(800);
     t.pool.deposit(&t.vault, &(100 * USDC));
-    let c2 = TestClockClient::new(&t.env, &t.env.register(TestClock, ()));
-    c2.set(&(1_000_000 + 365 * DAY));
-    t.pool.set_clock(&c2.address);
+    t.pool.set_time_offset(&(365 * DAY));
     assert_eq!(t.env.auths()[0].0, t.admin);
+    assert_eq!(t.pool.now(), 1_000_000 + 365 * DAY);
     assert_eq!(t.pool.balance(&t.vault), 108 * USDC);
+    assert_eq!(
+        t.pool.try_set_time_offset(&(365 * DAY - 1)),
+        Err(Ok(e(Error::TimeOffsetDecrease)))
+    );
+    t.pool.set_time_offset(&(365 * DAY)); // equal is allowed
 }
 
 #[test]
@@ -184,7 +194,7 @@ fn admin_fns_require_admin_auth() {
     let env = Env::default();
     let pool = MockYieldPoolClient::new(&env, &env.register(MockYieldPool, ()));
     let a = Address::generate(&env);
-    pool.init(&a, &a, &a, &800);
+    pool.init(&a, &a, &800);
     pool.pause(); // no mock_all_auths
 }
 
@@ -251,6 +261,6 @@ fn sweep_requires_admin_auth() {
     let env = Env::default();
     let pool = MockYieldPoolClient::new(&env, &env.register(MockYieldPool, ()));
     let a = Address::generate(&env);
-    pool.init(&a, &a, &a, &800);
+    pool.init(&a, &a, &800);
     pool.sweep(); // no mock_all_auths
 }

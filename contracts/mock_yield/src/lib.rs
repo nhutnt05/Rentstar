@@ -2,24 +2,19 @@
 //! MockYieldPool — deterministic-APY yield adapter for the testnet demo.
 //! Spec: docs/02_CONTRACTS_SPEC.md §6. Implements `IYieldAdapter`.
 //!
-//! Accrual is linear on the clock contract's `now()` (the vault, so demo time travel accrues):
+//! Accrual is linear on `now() = ledger timestamp + time_offset`. The offset is the pool's own
+//! (admin, monotonic): the pool cannot read the vault's `now()` because Soroban prohibits re-entry
+//! (vault -> pool -> vault). The demo "+N days" action sets the vault's and the pool's offsets together:
 //! `balance = principal + floor(principal × apy × (now − last) / (365d × 10_000))`,
 //! settled on every deposit / withdraw / set_apy. Interest is paid from USDC the admin seeds.
 
 use rentstar_shared::{ttl, Error, IYieldAdapter};
 use soroban_sdk::{
-    contract, contractclient, contractimpl, contracttype, panic_with_error, token::TokenClient,
-    Address, Env, Vec,
+    contract, contractimpl, contracttype, panic_with_error, token::TokenClient, Address, Env, Vec,
 };
 
 pub const YEAR_SECS: i128 = 365 * 24 * 60 * 60;
 pub const BPS: i128 = 10_000;
-
-/// Anything exposing `now()` (RentstarVault does).
-#[contractclient(name = "ClockClient")]
-pub trait Clock {
-    fn now(env: Env) -> u64;
-}
 
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -33,7 +28,7 @@ pub struct Position {
 enum DataKey {
     Admin,
     Usdc,
-    Clock,
+    TimeOffset,
     Apy,
     Paused,
     Depositors,
@@ -56,7 +51,15 @@ fn require_admin(env: &Env) {
 }
 
 fn now(env: &Env) -> u64 {
-    ClockClient::new(env, &get::<Address>(env, &DataKey::Clock)).now()
+    let offset: u64 = env
+        .storage()
+        .instance()
+        .get(&DataKey::TimeOffset)
+        .unwrap_or(0);
+    env.ledger()
+        .timestamp()
+        .checked_add(offset)
+        .unwrap_or_else(|| panic_with_error!(env, Error::MathOverflow))
 }
 
 fn usdc(env: &Env) -> TokenClient<'_> {
@@ -64,7 +67,9 @@ fn usdc(env: &Env) -> TokenClient<'_> {
 }
 
 fn position(env: &Env, of: &Address) -> Option<Position> {
-    env.storage().persistent().get(&DataKey::Position(of.clone()))
+    env.storage()
+        .persistent()
+        .get(&DataKey::Position(of.clone()))
 }
 
 /// principal + floor(accrued) at time `t`.
@@ -82,8 +87,14 @@ fn value_at(env: &Env, p: &Position, apy: u32, t: u64) -> i128 {
 /// Settle `of` at `t`: fold accrued interest into principal.
 fn settle(env: &Env, of: &Address, t: u64) -> Position {
     let apy: u32 = get(env, &DataKey::Apy);
-    let p = position(env, of).unwrap_or(Position { principal: 0, last: t });
-    Position { principal: value_at(env, &p, apy, t), last: t }
+    let p = position(env, of).unwrap_or(Position {
+        principal: 0,
+        last: t,
+    });
+    Position {
+        principal: value_at(env, &p, apy, t),
+        last: t,
+    }
 }
 
 fn save(env: &Env, of: &Address, p: &Position) {
@@ -115,15 +126,15 @@ fn positive(env: &Env, amount: i128) {
 
 #[contractimpl]
 impl MockYieldPool {
-    /// Once. `clock` = the vault (for `now()`).
-    pub fn init(env: Env, admin: Address, usdc: Address, clock: Address, apy_bps: u32) {
+    /// Once.
+    pub fn init(env: Env, admin: Address, usdc: Address, apy_bps: u32) {
         let s = env.storage().instance();
         if s.has(&DataKey::Admin) {
             panic_with_error!(&env, Error::AlreadyInitialized);
         }
         s.set(&DataKey::Admin, &admin);
         s.set(&DataKey::Usdc, &usdc);
-        s.set(&DataKey::Clock, &clock);
+        s.set(&DataKey::TimeOffset, &0u64);
         s.set(&DataKey::Apy, &apy_bps);
         s.set(&DataKey::Paused, &false);
         s.set(&DataKey::Depositors, &Vec::<Address>::new(&env));
@@ -155,10 +166,24 @@ impl MockYieldPool {
         ttl::bump_instance(&env);
     }
 
-    pub fn set_clock(env: Env, clock: Address) {
+    /// Demo time travel (admin, monotonic: equal allowed, lower -> TimeOffsetDecrease).
+    /// Keep equal to the vault's offset.
+    pub fn set_time_offset(env: Env, secs: u64) {
         require_admin(&env);
-        env.storage().instance().set(&DataKey::Clock, &clock);
+        let cur: u64 = env
+            .storage()
+            .instance()
+            .get(&DataKey::TimeOffset)
+            .unwrap_or(0);
+        if secs < cur {
+            panic_with_error!(&env, Error::TimeOffsetDecrease);
+        }
+        env.storage().instance().set(&DataKey::TimeOffset, &secs);
         ttl::bump_instance(&env);
+    }
+
+    pub fn now(env: Env) -> u64 {
+        now(&env)
     }
 
     /// MOCK-ONLY demo-reset helper (docs/06 "USDC recycling"). Sends to the admin only the USDC

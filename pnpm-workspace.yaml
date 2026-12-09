@@ -1,0 +1,6 @@
+packages:
+  - "packages/*"
+  - "packages/bindings/*"
+  - "scripts"
+allowBuilds:
+  esbuild: false # postinstall only re-checks the binary; @esbuild/<platform> optional dep already ships it
