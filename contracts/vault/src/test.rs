@@ -4,11 +4,12 @@ use super::*;
 use mock_oracle::{MockSep40Oracle, MockSep40OracleClient};
 use price_adapter::{PriceAdapter, PriceAdapterClient};
 use rentstar_shared::Asset;
+use mock_yield::{MockYieldPool, MockYieldPoolClient};
 use soroban_sdk::{
-    symbol_short,
-    testutils::{Address as _, Events as _, Ledger},
+    contract, contractimpl, symbol_short,
+    testutils::{Address as _, Events as _, Ledger, MockAuth, MockAuthInvoke},
     token::{StellarAssetClient, TokenClient},
-    Env, Event as _, String,
+    Env, Event as _, IntoVal, String,
 };
 
 const NOW: u64 = 1_700_000_000;
@@ -387,4 +388,338 @@ fn reserve_math_overflow_surfaces() {
     t.env.ledger().set_timestamp(NOW + 1);
     add(&t, MAX_AMOUNT_LOCAL, NOW + DAY, 30 * DAY, 1);
     t.vault.required_reserve();
+}
+
+// =====================================================================================
+// Day 3: adapters, deploy_excess, recall, rebalance, pay, cancel
+// =====================================================================================
+
+/// Stand-in clock for the pool (spec issue: the pool cannot use the vault as its clock,
+/// Soroban prohibits re-entry vault -> pool -> vault). Fixed at NOW => no accrual in tests.
+#[contract]
+struct TestClock;
+
+#[contractimpl]
+impl TestClock {
+    pub fn set(env: Env, t: u64) {
+        env.storage().instance().set(&0u32, &t);
+    }
+    pub fn now(env: Env) -> u64 {
+        env.storage().instance().get(&0u32).unwrap_or(0)
+    }
+}
+
+const RESERVE_45K: i128 = 486_000_000; // 45,000 CLP @0.001 = 45 USDC, x1.08
+
+/// Allow-listed pool seeded with 5 USDC of interest.
+fn with_pool(t: &T) -> MockYieldPoolClient<'static> {
+    let clock = TestClockClient::new(&t.env, &t.env.register(TestClock, ()));
+    clock.set(&NOW);
+    let pool = MockYieldPoolClient::new(&t.env, &t.env.register(MockYieldPool, ()));
+    pool.init(&Address::generate(&t.env), &t.token.address, &clock.address, &800);
+    StellarAssetClient::new(&t.env, &t.token.address).mint(&pool.address, &(5 * USDC));
+    t.vault.add_adapter(&pool.address);
+    pool
+}
+
+/// 180 USDC deposit + 45,000 CLP x 6 monthly from +10d (the demo seed). required = 48.6 USDC.
+fn seeded() -> (T, MockYieldPoolClient<'static>) {
+    let t = setup();
+    let pool = with_pool(&t);
+    t.vault.deposit(&(180 * USDC));
+    add(&t, 45_000, NOW + 10 * DAY, 30 * DAY, 6);
+    (t, pool)
+}
+
+fn shock_clp(t: &T, bps: i32) {
+    t.env.ledger().set_timestamp(t.env.ledger().timestamp() + 5);
+    t.oracle.shock(&Asset::Other(symbol_short!("CLP")), &bps);
+}
+
+// ----- adapters -----
+
+#[test]
+fn adapters_allow_list_limits_and_removal() {
+    let t = setup();
+    let pool = with_pool(&t);
+    assert_eq!(t.env.auths()[0].0, t.owner);
+    t.vault.add_adapter(&pool.address); // duplicate: no-op
+    assert_eq!(t.vault.adapters().len(), 1);
+    let p2 = with_pool(&t);
+    let _p3 = with_pool(&t);
+    let extra = MockYieldPoolClient::new(&t.env, &t.env.register(MockYieldPool, ()));
+    assert_eq!(t.vault.try_add_adapter(&extra.address), Err(Ok(e(Error::AdapterNotAllowed))));
+    assert_eq!(t.vault.try_remove_adapter(&extra.address), Err(Ok(e(Error::AdapterNotAllowed))));
+
+    t.vault.deposit(&(10 * USDC));
+    t.vault.deploy_excess(&t.owner, &p2.address, &(5 * USDC));
+    assert_eq!(t.vault.try_remove_adapter(&p2.address), Err(Ok(e(Error::AdapterNotEmpty))));
+    t.vault.recall(&t.owner, &p2.address, &(5 * USDC));
+    t.vault.remove_adapter(&p2.address);
+    assert_eq!(t.vault.adapters().len(), 2);
+}
+
+// ----- deploy_excess -----
+
+#[test]
+fn deploy_within_excess_with_real_contract_auth() {
+    let (t, pool) = seeded();
+    let excess = 180 * USDC - RESERVE_45K;
+    // Only the owner's signature is mocked: the vault -> pool -> token.transfer authorization
+    // must come from authorize_as_current_contract, not from mock_all_auths.
+    t.env.mock_auths(&[MockAuth {
+        address: &t.owner,
+        invoke: &MockAuthInvoke {
+            contract: &t.vault.address,
+            fn_name: "deploy_excess",
+            args: (&t.owner, &pool.address, excess).into_val(&t.env),
+            sub_invokes: &[],
+        },
+    }]);
+    t.vault.deploy_excess(&t.owner, &pool.address, &excess);
+    assert_eq!(
+        t.env.events().all().filter_by_contract(&t.vault.address),
+        std::vec![Deployed { adapter: pool.address.clone(), amount: excess }.to_xdr(&t.env, &t.vault.address)]
+    );
+    assert_eq!(t.vault.liquid(), RESERVE_45K);
+    assert_eq!(t.vault.deployed(), excess);
+    assert_eq!(t.vault.total_assets(), 180 * USDC);
+}
+
+#[test]
+fn deploy_beyond_excess_is_ladder_breach() {
+    let (t, pool) = seeded();
+    let excess = 180 * USDC - RESERVE_45K;
+    assert_eq!(t.vault.try_deploy_excess(&t.owner, &pool.address, &(excess + 1)), Err(Ok(e(Error::LadderBreach))));
+    assert_eq!(t.vault.deployed(), 0);
+}
+
+#[test]
+fn deploy_greedy_90_percent_reverts() {
+    // Demo scene: agent's greedy proposal = 90% of total assets.
+    let (t, pool) = seeded();
+    let greedy = 180 * USDC * 9 / 10;
+    assert_eq!(t.vault.try_deploy_excess(&t.agent, &pool.address, &greedy), Err(Ok(e(Error::LadderBreach))));
+}
+
+#[test]
+fn deploy_respects_exposure_limit() {
+    let t = setup();
+    let pool = with_pool(&t);
+    t.vault.deposit(&(180 * USDC)); // no obligations: whole balance is excess
+    assert_eq!(t.vault.try_deploy_excess(&t.owner, &pool.address, &(162 * USDC + 1)), Err(Ok(e(Error::ExposureLimit))));
+    t.vault.deploy_excess(&t.agent, &pool.address, &(162 * USDC)); // exactly 90%
+    assert_eq!(t.vault.try_deploy_excess(&t.owner, &pool.address, &1), Err(Ok(e(Error::ExposureLimit))));
+}
+
+#[test]
+fn deploy_check_order_errors() {
+    let (t, pool) = seeded();
+    let stranger = Address::generate(&t.env);
+    assert_eq!(t.vault.try_deploy_excess(&stranger, &pool.address, &USDC), Err(Ok(e(Error::NotAuthorized))));
+    assert_eq!(t.vault.try_deploy_excess(&t.owner, &pool.address, &0), Err(Ok(e(Error::InvalidAmount))));
+    t.vault.trip_breaker(&t.agent);
+    assert_eq!(t.vault.try_deploy_excess(&t.owner, &pool.address, &USDC), Err(Ok(e(Error::BreakerOn))));
+    t.vault.reset_breaker();
+    assert_eq!(t.vault.try_deploy_excess(&t.owner, &stranger, &USDC), Err(Ok(e(Error::AdapterNotAllowed))));
+    pool.pause();
+    assert_eq!(t.vault.try_deploy_excess(&t.owner, &pool.address, &USDC), Err(Ok(e(Error::AdapterPaused))));
+    pool.unpause();
+    t.env.ledger().set_timestamp(NOW + MAX_AGE + 1);
+    assert_eq!(t.vault.try_deploy_excess(&t.owner, &pool.address, &USDC), Err(Ok(e(Error::StalePrice))));
+}
+
+#[test]
+fn deploy_with_yield_disabled_fails() {
+    let (t, c) = setup_with(true);
+    let mut tr = c.clone();
+    tr.yield_enabled = false; // Türkiye mode
+    let v = RentstarVaultClient::new(&t.env, &t.env.register(RentstarVault, ()));
+    v.init(&tr);
+    v.deposit(&(10 * USDC));
+    let pool = with_pool(&t);
+    v.add_adapter(&pool.address);
+    assert_eq!(v.try_deploy_excess(&t.owner, &pool.address, &USDC), Err(Ok(e(Error::YieldDisabled))));
+}
+
+// ----- recall / rebalance -----
+
+#[test]
+fn recall_owner_or_agent_even_with_breaker() {
+    let (t, pool) = seeded();
+    t.vault.deploy_excess(&t.owner, &pool.address, &(100 * USDC));
+    t.vault.trip_breaker(&t.owner);
+    t.vault.recall(&t.agent, &pool.address, &(40 * USDC));
+    assert_eq!(t.env.auths()[0].0, t.agent);
+    assert_eq!(
+        t.env.events().all().filter_by_contract(&t.vault.address),
+        std::vec![Recalled { adapter: pool.address.clone(), amount: 40 * USDC }.to_xdr(&t.env, &t.vault.address)]
+    );
+    assert_eq!(t.vault.deployed(), 60 * USDC);
+    let stranger = Address::generate(&t.env);
+    assert_eq!(t.vault.try_recall(&stranger, &pool.address, &USDC), Err(Ok(e(Error::NotAuthorized))));
+    assert_eq!(t.vault.try_recall(&t.owner, &stranger, &USDC), Err(Ok(e(Error::AdapterNotAllowed))));
+}
+
+#[test]
+fn shock_then_rebalance_restores_ladder() {
+    let (t, pool) = seeded();
+    t.vault.deploy_excess(&t.owner, &pool.address, &(130 * USDC)); // liquid 50 >= 48.6
+    shock_clp(&t, 1200); // 45 -> 50.4 USDC, reserve 54.432
+    assert_eq!(t.vault.required_reserve(), 544_320_000);
+    assert!(t.vault.liquid() < t.vault.required_reserve());
+    // a deploy that the old price allowed (1 USDC: 49 >= 48.6) now reverts
+    assert_eq!(t.vault.try_deploy_excess(&t.owner, &pool.address, &USDC), Err(Ok(e(Error::LadderBreach))));
+
+    t.vault.rebalance();
+    // recalls ceil((54.432 - 50) x 1.01) = 4.47632 USDC
+    assert_eq!(
+        t.env.events().all().filter_by_contract(&t.vault.address),
+        std::vec![Recalled { adapter: pool.address.clone(), amount: 44_763_200 }.to_xdr(&t.env, &t.vault.address)]
+    );
+    assert!(t.vault.liquid() >= t.vault.required_reserve());
+    assert_eq!(t.vault.total_assets(), 180 * USDC);
+}
+
+#[test]
+fn rebalance_with_paused_pool_emits_topup() {
+    let (t, pool) = seeded();
+    t.vault.deploy_excess(&t.owner, &pool.address, &(130 * USDC));
+    shock_clp(&t, 1200);
+    pool.pause();
+    t.vault.rebalance();
+    assert_eq!(
+        t.env.events().all().filter_by_contract(&t.vault.address),
+        std::vec![TopUpRequired { shortfall: 44_320_000, first_due: NOW + 10 * DAY }.to_xdr(&t.env, &t.vault.address)]
+    );
+    assert_eq!(t.vault.liquid(), 50 * USDC); // nothing recalled
+}
+
+#[test]
+fn rebalance_when_healthy_does_nothing() {
+    let (t, pool) = seeded();
+    t.vault.deploy_excess(&t.owner, &pool.address, &(100 * USDC));
+    t.vault.rebalance();
+    assert_eq!(t.env.events().all().filter_by_contract(&t.vault.address).events().len(), 0);
+    assert_eq!(t.vault.deployed(), 100 * USDC);
+}
+
+// ----- pay -----
+
+#[test]
+fn six_monthly_payments_with_time_offset() {
+    let t = setup();
+    t.vault.deposit(&(300 * USDC));
+    add(&t, 45_000, NOW + 10 * DAY, 30 * DAY, 6);
+    for k in 0..6u32 {
+        let due = NOW + 10 * DAY + k as u64 * 30 * DAY;
+        t.vault.set_time_offset(&(due - 3 * DAY - NOW)); // exactly pay_lead before due
+        t.vault.pay(&0);
+        assert_eq!(
+            t.env.events().all().filter_by_contract(&t.vault.address),
+            std::vec![Paid { id: 0, k, usdc: 45 * USDC, price: CLP_PRICE, due, paid_at: due - 3 * DAY }.to_xdr(&t.env, &t.vault.address)]
+        );
+        assert_eq!(t.vault.obligation(&0).unwrap().paid_count, k + 1);
+        assert_eq!(t.token.balance(&t.landlord), (k as i128 + 1) * 45 * USDC);
+    }
+    assert_eq!(t.vault.obligation(&0).unwrap().status, Status::Completed);
+    assert_eq!(t.vault.required_reserve(), 0);
+    assert_eq!(t.vault.try_pay(&0), Err(Ok(e(Error::AlreadyCompleted))));
+    assert_eq!(t.vault.try_cancel_obligation(&0), Err(Ok(e(Error::AlreadyCompleted))));
+    assert_eq!(t.vault.liquid(), 300 * USDC - 270 * USDC);
+}
+
+#[test]
+fn pay_before_lead_window_is_not_due() {
+    let t = setup();
+    t.vault.deposit(&(100 * USDC));
+    add(&t, 45_000, NOW + 10 * DAY, 30 * DAY, 6);
+    assert_eq!(t.vault.try_pay(&0), Err(Ok(e(Error::NotDue))));
+    t.vault.set_time_offset(&(7 * DAY - 1));
+    assert_eq!(t.vault.try_pay(&0), Err(Ok(e(Error::NotDue))));
+    t.vault.set_time_offset(&(7 * DAY));
+    t.vault.pay(&0);
+    // next occurrence is 30 days later: not due yet
+    assert_eq!(t.vault.try_pay(&0), Err(Ok(e(Error::NotDue))));
+}
+
+#[test]
+fn pay_uses_ceil_no_haircut_and_current_price() {
+    let t = setup();
+    t.vault.deposit(&(100 * USDC));
+    add(&t, 45_001, NOW + 10 * DAY, 30 * DAY, 1); // 45.001 USDC
+    shock_clp(&t, 1); // price 100_010_000_000 -> 45,001 x 0.00100010 = 45.0055001 -> ceil 450_055_001 stroops
+    t.vault.set_time_offset(&(7 * DAY));
+    t.vault.pay(&0);
+    assert_eq!(t.token.balance(&t.landlord), 450_055_001);
+}
+
+#[test]
+fn pay_recalls_shortfall_from_pool() {
+    let (t, pool) = seeded();
+    t.vault.deploy_excess(&t.owner, &pool.address, &(180 * USDC - RESERVE_45K)); // liquid 48.6
+    shock_clp(&t, 1200); // payment now 50.4 > liquid
+    t.vault.set_time_offset(&(7 * DAY));
+    t.vault.pay(&0);
+    assert_eq!(t.token.balance(&t.landlord), 504_000_000);
+    assert_eq!(t.vault.liquid(), 0);
+    assert_eq!(t.vault.deployed(), 180 * USDC - RESERVE_45K - 18_000_000);
+}
+
+#[test]
+fn pay_insufficient_liquidity_when_pool_paused() {
+    let (t, pool) = seeded();
+    t.vault.deploy_excess(&t.owner, &pool.address, &(180 * USDC - RESERVE_45K));
+    shock_clp(&t, 1200);
+    pool.pause();
+    t.vault.set_time_offset(&(7 * DAY));
+    assert_eq!(t.vault.try_pay(&0), Err(Ok(e(Error::InsufficientLiquidity))));
+    assert_eq!(t.token.balance(&t.landlord), 0);
+}
+
+#[test]
+fn pay_works_with_breaker_on_and_needs_no_auth() {
+    let t = setup();
+    t.vault.deposit(&(100 * USDC));
+    add(&t, 45_000, NOW + 10 * DAY, 30 * DAY, 6);
+    t.vault.trip_breaker(&t.owner);
+    t.vault.set_time_offset(&(10 * DAY));
+    t.env.set_auths(&[]); // keeper: no signatures at all
+    t.vault.pay(&0);
+    assert_eq!(t.token.balance(&t.landlord), 45 * USDC);
+}
+
+#[test]
+fn pay_unknown_id_is_invalid() {
+    let t = setup();
+    assert_eq!(t.vault.try_pay(&9), Err(Ok(e(Error::InvalidObligation))));
+}
+
+// ----- cancel -----
+
+#[test]
+fn cancel_requires_owner_and_payee() {
+    let t = setup();
+    t.vault.deposit(&(100 * USDC));
+    add(&t, 45_000, NOW + 10 * DAY, 30 * DAY, 6);
+    t.env.mock_auths(&[MockAuth {
+        address: &t.owner,
+        invoke: &MockAuthInvoke { contract: &t.vault.address, fn_name: "cancel_obligation", args: (0u32,).into_val(&t.env), sub_invokes: &[] },
+    }]);
+    assert!(t.vault.try_cancel_obligation(&0).is_err(), "owner alone must not cancel");
+    assert_eq!(t.vault.obligation(&0).unwrap().status, Status::Active);
+
+    t.env.mock_all_auths();
+    t.vault.cancel_obligation(&0);
+    let signers: std::vec::Vec<Address> = t.env.auths().iter().map(|a| a.0.clone()).collect();
+    assert!(signers.contains(&t.owner) && signers.contains(&t.landlord));
+    assert_eq!(
+        t.env.events().all().filter_by_contract(&t.vault.address),
+        std::vec![ObligationCancelled { id: 0 }.to_xdr(&t.env, &t.vault.address)]
+    );
+    assert_eq!(t.vault.obligation(&0).unwrap().status, Status::Cancelled);
+    assert_eq!(t.vault.required_reserve(), 0);
+    assert_eq!(t.vault.try_cancel_obligation(&0), Err(Ok(e(Error::InvalidObligation))));
+    assert_eq!(t.vault.try_pay(&0), Err(Ok(e(Error::InvalidObligation))));
+    t.vault.withdraw(&(100 * USDC)); // nothing reserved any more
 }

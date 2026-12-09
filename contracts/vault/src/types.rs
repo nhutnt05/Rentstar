@@ -10,6 +10,9 @@ pub const MAX_AMOUNT_LOCAL: i128 = 10_000_000_000_000;
 pub const MAX_LOCAL_DECIMALS: u32 = 18;
 pub const MAX_MEMO_LEN: u32 = 64;
 pub const MAX_INDEXATION_BPS: u32 = 10_000;
+pub const MAX_ADAPTERS: u32 = 3;
+/// rebalance recalls shortfall + 1%.
+pub const REBALANCE_MARGIN_BPS: u32 = 100;
 
 /// Stored config; also the `init` argument (docs/02 calls it InitConfig).
 #[contracttype]
@@ -123,4 +126,47 @@ pub struct PolicySet {
     pub haircut_bps: u32,
     pub buffer: i128,
     pub max_deploy_bps: u32,
+}
+
+#[contractevent(topics = ["ob_cancel"])]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ObligationCancelled {
+    #[topic]
+    pub id: u32,
+}
+
+#[contractevent(topics = ["deploy"], data_format = "single-value")]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Deployed {
+    #[topic]
+    pub adapter: Address,
+    pub amount: i128,
+}
+
+#[contractevent(topics = ["recall"], data_format = "single-value")]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Recalled {
+    #[topic]
+    pub adapter: Address,
+    pub amount: i128,
+}
+
+/// `first_due` = earliest unpaid occurrence inside the horizon (0 if the shortfall is buffer only).
+#[contractevent(topics = ["topup"], data_format = "vec")]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TopUpRequired {
+    pub shortfall: i128,
+    pub first_due: u64,
+}
+
+#[contractevent(topics = ["paid"], data_format = "vec")]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Paid {
+    #[topic]
+    pub id: u32,
+    pub k: u32,
+    pub usdc: i128,
+    pub price: i128,
+    pub due: u64,
+    pub paid_at: u64,
 }

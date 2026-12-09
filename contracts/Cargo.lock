@@ -1452,6 +1452,7 @@ name = "rentstar-vault"
 version = "0.1.0"
 dependencies = [
  "mock-oracle",
+ "mock-yield",
  "price-adapter",
  "rentstar-shared",
  "soroban-sdk",

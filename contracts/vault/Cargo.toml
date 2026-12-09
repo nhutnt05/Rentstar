@@ -16,3 +16,4 @@ rentstar-shared = { workspace = true }
 soroban-sdk = { workspace = true, features = ["testutils"] }
 mock-oracle = { workspace = true }
 price-adapter = { workspace = true }
+mock-yield = { workspace = true }
