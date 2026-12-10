@@ -827,6 +827,11 @@ fn rebalance_with_paused_pool_emits_topup() {
         .to_xdr(&t.env, &t.vault.address)]
     );
     assert_eq!(t.vault.liquid(), 50 * USDC); // nothing recalled
+    // a direct recall from the paused pool fails (the pool's AdapterPaused propagates)
+    assert_eq!(
+        t.vault.try_recall(&t.owner, &pool.address, &USDC),
+        Err(Ok(e(Error::AdapterPaused)))
+    );
 }
 
 #[test]
