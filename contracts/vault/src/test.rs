@@ -1176,6 +1176,15 @@ fn invariant_300_random_sequences() {
         let mut offset = 0u64;
         for _ in 0..OPS {
             let op = r.below(8) as usize;
+            // state a reverted op must leave untouched
+            let snap = (
+                t.vault.liquid(),
+                t.vault.deployed(),
+                t.vault.config(),
+                t.vault.breaker(),
+                t.vault.obligations(),
+                t.oracle.lastprice(&Asset::Other(symbol_short!("CLP"))),
+            );
             let amt = (1 + r.below(200)) as i128 * USDC / 2; // 0.5 .. 100 USDC
             let res: bool = match op {
                 0 => t.vault.try_deposit(&amt).is_ok(),
@@ -1206,7 +1215,20 @@ fn invariant_300_random_sequences() {
                     true
                 }
             };
-            if res { ok[op] += 1 } else { reverted[op] += 1 }
+            if res {
+                ok[op] += 1
+            } else {
+                reverted[op] += 1;
+                let after = (
+                    t.vault.liquid(),
+                    t.vault.deployed(),
+                    t.vault.config(),
+                    t.vault.breaker(),
+                    t.vault.obligations(),
+                    t.oracle.lastprice(&Asset::Other(symbol_short!("CLP"))),
+                );
+                assert_eq!(after, snap, "seed {seed}: reverted {} changed state", names[op]);
+            }
             if res && matches!(op, 1 | 2 | 4 | 5) {
                 checked += 1;
                 assert!(
@@ -1217,7 +1239,7 @@ fn invariant_300_random_sequences() {
             }
         }
     }
-    std::println!("invariant: {SEQUENCES} sequences x {OPS} ops, {checked} successful ladder-checked ops");
+    std::println!("invariant: {SEQUENCES} sequences x {OPS} ops, {checked} successful ladder-checked ops, every revert state-checked");
     std::println!("{:<14} {:>6} {:>9}", "op", "ok", "reverted");
     for i in 0..8 {
         std::println!("{:<14} {:>6} {:>9}", names[i], ok[i], reverted[i]);
