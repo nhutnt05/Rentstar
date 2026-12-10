@@ -914,6 +914,29 @@ fn pay_uses_ceil_no_haircut_and_current_price() {
 }
 
 #[test]
+fn pay_applies_indexation_per_contract_year() {
+    let t = setup();
+    t.vault.deposit(&(200 * USDC));
+    t.vault.add_obligation(
+        &t.landlord,
+        &symbol_short!("CLP"),
+        &45_000,
+        &0,
+        &(NOW + DAY),
+        &YEAR,
+        &2,
+        &3113,
+        &memo(&t.env),
+    );
+    t.vault.set_time_offset(&YEAR); // both occurrences due (k=1 at +366d, within the 3d lead)
+    t.vault.pay(&0); // year 0: 45,000 CLP -> 45 USDC
+    assert_eq!(t.token.balance(&t.landlord), 45 * USDC);
+    t.vault.pay(&0); // year 1: ceil(45,000 x 1.3113) = 59,009 CLP -> 59.009 USDC, no haircut
+    assert_eq!(t.token.balance(&t.landlord), 45 * USDC + 590_090_000);
+    assert_eq!(t.vault.obligation(&0).unwrap().status, Status::Completed);
+}
+
+#[test]
 fn pay_recalls_shortfall_from_pool() {
     let (t, pool) = seeded();
     t.vault
