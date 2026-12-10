@@ -989,6 +989,12 @@ fn cancel_requires_owner_and_payee() {
     let t = setup();
     t.vault.deposit(&(100 * USDC));
     add(&t, 45_000, NOW + 10 * DAY, 30 * DAY, 6);
+    // before cancel 48.6 USDC is reserved, so the full 100 cannot leave
+    assert_eq!(t.vault.required_reserve(), RESERVE_45K);
+    assert_eq!(
+        t.vault.try_withdraw(&(100 * USDC)),
+        Err(Ok(e(Error::LadderBreach)))
+    );
     t.env.mock_auths(&[MockAuth {
         address: &t.owner,
         invoke: &MockAuthInvoke {
