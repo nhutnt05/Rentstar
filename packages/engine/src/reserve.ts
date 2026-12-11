@@ -34,6 +34,8 @@ export interface Policy {
   haircutBps: number;
   buffer: bigint;
   maxDeployBps: number;
+  /** Contract floor (Config.min_haircut_bps); recommendedHaircutBps never goes below it. */
+  minHaircutBps?: number;
 }
 
 export interface State {
