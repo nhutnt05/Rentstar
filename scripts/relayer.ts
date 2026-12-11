@@ -24,6 +24,50 @@ function currencies(): string[] {
     .filter(Boolean);
 }
 
+// Last pass of this process, for getOracleSnapshot().
+const lastRelay = new Map<string, RelayLog & { at: string }>();
+
+export interface OracleSnapshotRow {
+  currency: string;
+  /** Price the vault uses (PriceAdapter.price_unchecked), as a decimal string of an integer. */
+  price: string;
+  decimals: number;
+  timestamp: number;
+  ageSecs: number;
+  /** UI label: mocks must be labelled (AGENTS.md). */
+  source: "FX: mock mirroring Reflector mainnet" | "FX: Reflector testnet";
+  lastRelay: (RelayLog & { at: string }) | null;
+}
+
+/**
+ * What /api/oracle exposes (docs/03 §2): per relayed currency, the price the vault would use
+ * right now, its age, where it comes from, and this process's last relay result (if any).
+ */
+export async function getOracleSnapshot(): Promise<OracleSnapshotRow[]> {
+  const d = readDeployments();
+  if (!d) throw new Error("no deployments/testnet.json — run pnpm deploy:testnet first");
+  const now = Math.floor(Date.now() / 1000);
+  return Promise.all(
+    currencies().map(async (cur) => {
+      const p = await view<{ price: bigint; decimals: number; timestamp: bigint }>(
+        d.contracts.priceAdapter,
+        "price_unchecked",
+        { currency: cur },
+      );
+      const ts = Number(p.timestamp);
+      return {
+        currency: cur,
+        price: p.price.toString(),
+        decimals: p.decimals,
+        timestamp: ts,
+        ageSecs: now - ts,
+        source: d.currencySources?.[cur] ? "FX: Reflector testnet" : "FX: mock mirroring Reflector mainnet",
+        lastRelay: lastRelay.get(cur) ?? null,
+      } satisfies OracleSnapshotRow;
+    }),
+  );
+}
+
 export async function relayOnce(mockOracle: string): Promise<RelayLog[]> {
   const reflector = env("REFLECTOR_FX_MAINNET");
   const [srcDec, dstDec] = await Promise.all([
@@ -59,6 +103,7 @@ export async function relayOnce(mockOracle: string): Promise<RelayLog[]> {
       log.note = `error: ${(e as Error).message.split("\n")[0]}`;
     }
     console.log(JSON.stringify(log));
+    lastRelay.set(cur, { ...log, at: new Date().toISOString() });
     out.push(log);
   }
   return out;
@@ -70,7 +115,10 @@ async function main(): Promise<void> {
   const once = process.argv.includes("--once");
   for (;;) {
     await relayOnce(d.contracts.mockOracle);
-    if (once) return;
+    if (once) {
+      console.table(await getOracleSnapshot());
+      return;
+    }
     await new Promise((r) => setTimeout(r, INTERVAL_MS));
   }
 }

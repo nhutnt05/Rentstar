@@ -76,6 +76,7 @@ async function main(): Promise<void> {
     reflectorTestnet,
     contracts: { mockOracle, priceAdapter, vault, mockYield },
     identities: Object.fromEntries(ROLES.map((r) => [r, address(r)])),
+    currencySources: { ARS: reflectorTestnet },
   };
   writeDeployments(d);
   console.log(JSON.stringify(d.contracts, null, 2));

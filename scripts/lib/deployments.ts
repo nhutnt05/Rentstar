@@ -18,6 +18,8 @@ export interface Deployments {
     mockYield: string;
   };
   identities: Record<string, string>;
+  /** Currencies the PriceAdapter reads from another source than the mock (currency -> oracle id). */
+  currencySources?: Record<string, string>;
   seed?: { obligationId: number; firstDue: number; seededAt: string };
 }
 
