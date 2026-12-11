@@ -70,7 +70,14 @@ importers:
         specifier: ^5.6.3
         version: 5.9.3
 
-  packages/engine: {}
+  packages/engine:
+    devDependencies:
+      price-adapter:
+        specifier: workspace:*
+        version: link:../bindings/price-adapter
+      rentstar-vault:
+        specifier: workspace:*
+        version: link:../bindings/rentstar-vault
 
   scripts:
     dependencies:

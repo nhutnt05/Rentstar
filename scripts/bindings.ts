@@ -3,6 +3,7 @@
 // `stellar contract bindings typescript` is deprecated in stellar-cli 30 and points here.
 // From --contract-id, so each package also exports `networks.testnet.contractId`.
 import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { ROOT, readDeployments } from "./lib/deployments.js";
 
@@ -29,4 +30,16 @@ for (const [name, id] of targets) {
     { stdio: "inherit" },
   );
   console.log(`bindings ${name} (${id}) -> ${out}`);
+}
+
+// Build each package (dist/) so workspace packages can import them (engine parity test, web).
+// A freshly generated package needs its own deps first: one workspace install covers all.
+const tsc = (dir: string) => resolve(dir, "node_modules/typescript/bin/tsc");
+const dirs = targets.map(([name]) => resolve(ROOT, "packages/bindings", name));
+if (dirs.some((dir) => !existsSync(tsc(dir)))) {
+  execFileSync(process.platform === "win32" ? "pnpm.cmd" : "pnpm", ["install"], { cwd: ROOT, stdio: "inherit", shell: process.platform === "win32" });
+}
+for (const dir of dirs) {
+  execFileSync(process.execPath, [tsc(dir), "-p", dir], { stdio: "inherit" });
+  console.log(`built ${dir}/dist`);
 }

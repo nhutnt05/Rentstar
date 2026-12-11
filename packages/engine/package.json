@@ -6,6 +6,11 @@
   "main": "src/index.ts",
   "scripts": {
     "typecheck": "tsc -p .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:live": "vitest run --config vitest.live.config.ts"
+  },
+  "devDependencies": {
+    "price-adapter": "workspace:*",
+    "rentstar-vault": "workspace:*"
   }
 }

@@ -1,2 +1,3 @@
-// Rentstar engine (docs/03 §1) — implemented on Day 5. Money is bigint only.
-export const USDC_DECIMALS = 7n;
+// @rentstar/engine — pure integer functions (docs/03 §1). No I/O, no floats for money.
+export * from "./math.js";
+export * from "./reserve.js";
