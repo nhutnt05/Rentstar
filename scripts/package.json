@@ -11,10 +11,12 @@
     "bindings": "tsx --env-file-if-exists=../.env bindings.ts",
     "seed": "tsx --env-file-if-exists=../.env seed.ts",
     "relayer": "tsx --env-file-if-exists=../.env relayer.ts",
-    "keeper": "tsx --env-file-if-exists=../.env keeper.ts"
+    "keeper": "tsx --env-file-if-exists=../.env keeper.ts",
+    "e2e": "tsx --env-file-if-exists=../.env e2e.ts"
   },
   "dependencies": {
-    "@stellar/stellar-sdk": "17.5.0"
+    "@stellar/stellar-sdk": "17.5.0",
+    "@rentstar/engine": "workspace:*"
   },
   "devDependencies": {
     "tsx": "4.23.15"

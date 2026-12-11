@@ -1,6 +1,6 @@
 // Thin wrapper over @stellar/stellar-sdk contract.Client: read calls simulate,
 // write calls sign with one identity (plus extra auth-entry signers) and send.
-import { contract } from "@stellar/stellar-sdk";
+import { contract, rpc } from "@stellar/stellar-sdk";
 const { basicNodeSigner } = contract;
 import { keypair, MAINNET, TESTNET, type Role } from "./env.js";
 
@@ -62,6 +62,9 @@ export async function send<T>(
 
 // Asset enum of the oracles: Asset::Other(Symbol).
 export const other = (sym: string) => ({ tag: "Other", values: [sym] }) as const;
+
+/** RPC server for reads the contract clients do not cover (transactions, events). */
+export const TESTNET_SERVER = () => new rpc.Server(TESTNET.rpcUrl);
 
 export const USDC_UNIT = 10_000_000n; // 7 decimals
 

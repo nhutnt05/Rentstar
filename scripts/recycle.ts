@@ -1,5 +1,6 @@
 // USDC recycling (docs/06): pull every USDC of the previous deployment back to admin
 // so demo:reset never needs the faucet. Each step logs and continues on error.
+import { pathToFileURL } from "node:url";
 import { address, ROLES, type Role } from "./lib/env.js";
 import { fmtUsdc, send, view } from "./lib/chain.js";
 import { readDeployments } from "./lib/deployments.js";
@@ -21,7 +22,8 @@ async function step(label: string, fn: () => Promise<unknown>): Promise<void> {
   }
 }
 
-async function main(): Promise<void> {
+/** Returns admin USDC after recycling. */
+export async function recycleAll(): Promise<bigint> {
   const t0 = Date.now();
   const d = readDeployments();
   const usdc = d?.usdc ?? process.env.USDC_TESTNET?.trim();
@@ -75,9 +77,16 @@ async function main(): Promise<void> {
   // 5. Report.
   const bal = await view<bigint>(usdc, "balance", { id: admin });
   console.log(`admin USDC: ${fmtUsdc(bal)} (seed needs 185) — recycle took ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  return bal;
 }
 
-main().catch((e) => {
-  console.error(e);
-  process.exit(1);
-});
+async function main(): Promise<void> {
+  await recycleAll();
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  main().catch((e) => {
+    console.error(e);
+    process.exit(1);
+  });
+}

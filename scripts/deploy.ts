@@ -2,6 +2,7 @@
 // Wasm is uploaded/deployed with the Stellar CLI (identity `admin` pays); every
 // init/config call goes through @stellar/stellar-sdk.
 import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { address, env, ROLES, stellar } from "./lib/env.js";
 import { other, send } from "./lib/chain.js";
 import { ROOT, writeDeployments, type Deployments } from "./lib/deployments.js";
@@ -22,7 +23,7 @@ function deployWasm(name: string): string {
   return id;
 }
 
-async function main(): Promise<void> {
+export async function deployAll(): Promise<Deployments> {
   const t0 = Date.now();
   const usdc = env("USDC_TESTNET");
   const reflectorTestnet = env("REFLECTOR_FX_TESTNET");
@@ -81,9 +82,16 @@ async function main(): Promise<void> {
   writeDeployments(d);
   console.log(JSON.stringify(d.contracts, null, 2));
   console.log(`deploy done in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  return d;
 }
 
-main().catch((e) => {
-  console.error(e);
-  process.exit(1);
-});
+async function main(): Promise<void> {
+  await deployAll();
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  main().catch((e) => {
+    console.error(e);
+    process.exit(1);
+  });
+}

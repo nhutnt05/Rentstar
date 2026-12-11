@@ -81,6 +81,9 @@ importers:
 
   scripts:
     dependencies:
+      '@rentstar/engine':
+        specifier: workspace:*
+        version: link:../packages/engine
       '@stellar/stellar-sdk':
         specifier: 17.5.0
         version: 17.5.0
