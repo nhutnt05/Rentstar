@@ -10,7 +10,8 @@
     "deploy:testnet": "tsx --env-file-if-exists=../.env deploy.ts",
     "bindings": "tsx --env-file-if-exists=../.env bindings.ts",
     "seed": "tsx --env-file-if-exists=../.env seed.ts",
-    "relayer": "tsx --env-file-if-exists=../.env relayer.ts"
+    "relayer": "tsx --env-file-if-exists=../.env relayer.ts",
+    "keeper": "tsx --env-file-if-exists=../.env keeper.ts"
   },
   "dependencies": {
     "@stellar/stellar-sdk": "17.5.0"

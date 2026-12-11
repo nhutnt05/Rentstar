@@ -15,7 +15,8 @@
     "bindings": "pnpm --filter @rentstar/scripts bindings",
     "seed:demo": "pnpm --filter @rentstar/scripts seed",
     "relayer": "pnpm --filter @rentstar/scripts relayer",
-    "demo:reset": "pnpm recycle && pnpm contracts:build && pnpm deploy:testnet && pnpm bindings && pnpm seed:demo"
+    "demo:reset": "pnpm recycle && pnpm contracts:build && pnpm deploy:testnet && pnpm bindings && pnpm seed:demo",
+    "keeper": "pnpm --filter @rentstar/scripts keeper"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
