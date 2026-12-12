@@ -6,13 +6,13 @@
 // Leaves the vault shocked and time-shifted: run `pnpm demo:reset` afterwards for the demo seed.
 import { scValToNative, rpc } from "@stellar/stellar-sdk";
 import { investable, occurrenceUsdc, requiredReserve } from "@rentstar/engine";
-import { address } from "./lib/env.js";
-import { fmtUsdc, other, send, TESTNET_SERVER, USDC_UNIT, view } from "./lib/chain.js";
-import { classifyError } from "./lib/keeper-logic.js";
-import { readState } from "./lib/state.js";
-import { recycleAll } from "./recycle.js";
-import { deployAll } from "./deploy.js";
-import { keeperOnce } from "./keeper.js";
+import { address } from "./lib/env";
+import { fmtUsdc, other, send, TESTNET_SERVER, USDC_UNIT, view } from "./lib/chain";
+import { classifyError } from "./lib/keeper-logic";
+import { readState } from "./lib/state";
+import { recycleAll } from "./recycle";
+import { deployAll } from "./deploy";
+import { keeperOnce } from "./keeper";
 
 const DAY = 86_400n;
 const DEPOSIT = 180n * USDC_UNIT;

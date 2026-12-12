@@ -1,5 +1,5 @@
 // Cash ladder, runway, investable and stress scenarios (docs/03 §1). Pure integer functions.
-import { applyBpsUp, BPS, indexAmount } from "./math.js";
+import { applyBpsUp, BPS, indexAmount } from "./math";
 import {
   contractYears,
   DAY,
@@ -10,7 +10,7 @@ import {
   type Obligation,
   type PriceInfo,
   type State,
-} from "./reserve.js";
+} from "./reserve";
 
 export type CoveredBy = "liquid" | "deployed" | "short";
 

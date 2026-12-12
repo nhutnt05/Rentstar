@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   DAY, investable, ladder, recommendedHaircutBps, runway, SCENARIOS, stress,
   type Obligation, type ScenarioId, type State,
-} from "./index.js";
+} from "./index";
 
 const NOW = 1_700_000_000n;
 const USDC = 10_000_000n;

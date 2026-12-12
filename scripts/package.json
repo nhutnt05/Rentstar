@@ -20,5 +20,9 @@
   },
   "devDependencies": {
     "tsx": "4.23.15"
+  },
+  "exports": {
+    "./relayer": "./relayer.ts",
+    "./deployments": "./lib/deployments.ts"
   }
 }

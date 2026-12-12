@@ -1,0 +1,104 @@
+// Server-only: reads a vault through the generated bindings (packages/bindings) and maps it
+// to the engine's State. Contract IDs come from deployments/testnet.json (written by deploy.ts).
+import "server-only";
+import { StrKey } from "@stellar/stellar-sdk";
+import { Client as PriceAdapter } from "price-adapter";
+import { Client as Vault, type Config, type Obligation as ChainObligation } from "rentstar-vault";
+import type { Obligation, PriceInfo, State } from "@rentstar/engine";
+import { readDeployments, type Deployments } from "@rentstar/scripts/deployments";
+
+const NETWORK_PASSPHRASE = "Test SDF Network ; September 2015";
+const rpcUrl = () => process.env.TESTNET_RPC_URL?.trim() || "https://soroban-testnet.stellar.org";
+
+export class BadRequest extends Error {}
+
+export function deployments(): Deployments {
+  const d = readDeployments();
+  if (!d) throw new Error("no deployments/testnet.json — run pnpm demo:reset");
+  return d;
+}
+
+/** `?vault=` if it is a valid contract address, else the seeded demo vault. */
+export function resolveVault(param: string | null): string {
+  if (!param) return deployments().contracts.vault;
+  if (!StrKey.isValidContract(param)) throw new BadRequest("vault must be a contract address (C…)");
+  return param;
+}
+
+const vaultClient = (contractId: string) => new Vault({ contractId, networkPassphrase: NETWORK_PASSPHRASE, rpcUrl: rpcUrl() });
+const adapterClient = (contractId: string) =>
+  new PriceAdapter({ contractId, networkPassphrase: NETWORK_PASSPHRASE, rpcUrl: rpcUrl() });
+
+export interface VaultSnapshot {
+  vault: string;
+  config: Config;
+  breaker: boolean;
+  adapters: string[];
+  /** On-chain required_reserve(), or null if it reverted (e.g. StalePrice). */
+  requiredOnChain: bigint | null;
+  requiredError: string | null;
+  obligations: ChainObligation[];
+  state: State;
+  /** Currencies whose checked price failed (stale/unavailable): `price_unchecked` used instead. */
+  stalePrices: string[];
+}
+
+export async function readVault(vault: string): Promise<VaultSnapshot> {
+  const v = vaultClient(vault);
+  const [config, now, obligations, liquid, deployed, breaker, adapters] = await Promise.all([
+    v.config().then((t) => t.result),
+    v.now().then((t) => t.result),
+    v.obligations().then((t) => t.result),
+    v.liquid().then((t) => t.result),
+    v.deployed().then((t) => t.result),
+    v.breaker().then((t) => t.result),
+    v.adapters().then((t) => t.result),
+  ]);
+  const required = await v
+    .required_reserve()
+    .then((t) => ({ value: t.result as bigint | null, error: null as string | null }))
+    .catch((e: unknown) => ({ value: null, error: contractError(e) }));
+
+  const adapter = adapterClient(config.price_adapter);
+  const currencies = [...new Set(obligations.filter((o) => o.status.tag === "Active").map((o) => o.currency))];
+  const stalePrices: string[] = [];
+  const prices: Record<string, PriceInfo> = {};
+  for (const c of currencies) {
+    try {
+      prices[c] = (await adapter.price({ currency: c })).result; // same checked price as the vault
+    } catch {
+      stalePrices.push(c);
+      prices[c] = (await adapter.price_unchecked({ currency: c })).result; // UI still renders (docs/02 §5.3)
+    }
+  }
+
+  const state: State = {
+    now,
+    liquid,
+    deployed,
+    prices,
+    obligations: obligations.map(
+      (o): Obligation => ({
+        id: o.id, currency: o.currency, amountLocal: o.amount_local, localDecimals: o.local_decimals,
+        firstDue: o.first_due, intervalSecs: o.interval_secs, count: o.count, paidCount: o.paid_count,
+        indexationBps: o.indexation_bps, createdAt: o.created_at, status: o.status.tag,
+      }),
+    ),
+    policy: {
+      horizonSecs: config.horizon_secs, haircutBps: config.haircut_bps, buffer: config.buffer,
+      maxDeployBps: config.max_deploy_bps, minHaircutBps: config.min_haircut_bps,
+    },
+  };
+  return { vault, config, breaker, adapters, requiredOnChain: required.value, requiredError: required.error, obligations, state, stalePrices };
+}
+
+const ERRORS: Record<number, string> = { 4: "PriceUnavailable", 5: "StalePrice", 18: "MathOverflow" };
+
+/** "Error(Contract, #5)" -> "StalePrice (#5)"; otherwise the first line. */
+export function contractError(e: unknown): string {
+  const msg = String((e as { message?: string })?.message ?? e);
+  const m = /Error\(Contract, #(\d+)\)/.exec(msg);
+  if (!m) return msg.split("\n")[0] ?? msg;
+  const code = Number(m[1]);
+  return `${ERRORS[code] ?? "ContractError"} (#${code})`;
+}

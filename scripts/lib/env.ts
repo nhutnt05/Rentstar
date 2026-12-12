@@ -32,7 +32,7 @@ export function stellarBin(): string {
 
 /** Runs the Stellar CLI and returns trimmed stdout. Logs (stderr) are passed through. */
 export function stellar(args: string[]): string {
-  return execFileSync(stellarBin(), args, {
+  return execFileSync(/*turbopackIgnore: true*/ stellarBin(), args, {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "inherit"],
     maxBuffer: 16 * 1024 * 1024,

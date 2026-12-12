@@ -2,7 +2,7 @@
 // write calls sign with one identity (plus extra auth-entry signers) and send.
 import { contract, rpc } from "@stellar/stellar-sdk";
 const { basicNodeSigner } = contract;
-import { keypair, MAINNET, TESTNET, type Role } from "./env.js";
+import { keypair, MAINNET, TESTNET, type Role } from "./env";
 
 type Args = Record<string, unknown>;
 

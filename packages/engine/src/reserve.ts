@@ -1,5 +1,5 @@
 // Occurrences and required reserve, ported from RentstarVault (docs/02 §5.3, docs/03 §1).
-import { applyBpsUp, EngineError, indexAmount, toUsdc } from "./math.js";
+import { applyBpsUp, EngineError, indexAmount, toUsdc } from "./math";
 
 export const DAY = 86_400n;
 export const YEAR = 365n * DAY;

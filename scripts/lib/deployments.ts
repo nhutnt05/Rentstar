@@ -3,7 +3,23 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+/**
+ * Repo root: RENTSTAR_ROOT, else the nearest folder above the cwd holding pnpm-workspace.yaml
+ * (works for scripts/ and apps/web, where Next bundles this file and import.meta.url points
+ * into .next/), else relative to this file.
+ */
+function findRoot(): string {
+  if (process.env.RENTSTAR_ROOT) return resolve(process.env.RENTSTAR_ROOT);
+  for (let dir = process.cwd(); ; ) {
+    if (existsSync(resolve(dir, "pnpm-workspace.yaml"))) return dir;
+    const up = dirname(dir);
+    if (up === dir) break;
+    dir = up;
+  }
+  return resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+}
+
+export const ROOT = findRoot();
 export const DEPLOYMENTS = resolve(ROOT, "deployments/testnet.json");
 
 export interface Deployments {

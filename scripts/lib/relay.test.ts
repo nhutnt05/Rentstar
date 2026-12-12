@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { rescale, shouldPush } from "./relay.js";
+import { rescale, shouldPush } from "./relay";
 
 describe("rescale", () => {
   it("is identity for equal decimals", () => expect(rescale(97214165191n, 14, 14)).toBe(97214165191n));

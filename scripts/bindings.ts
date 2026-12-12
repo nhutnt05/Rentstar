@@ -5,7 +5,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
-import { ROOT, readDeployments } from "./lib/deployments.js";
+import { ROOT, readDeployments } from "./lib/deployments";
 
 const GENERATOR = resolve(ROOT, "scripts/node_modules/@stellar/stellar-sdk/bin/stellar-js");
 

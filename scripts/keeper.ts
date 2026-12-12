@@ -4,9 +4,9 @@
 import { appendFileSync, mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { fmtUsdc, send, view } from "./lib/chain.js";
-import { readDeployments, ROOT } from "./lib/deployments.js";
-import { classifyError, isPayable, sleep, withRetry, type ObligationLike } from "./lib/keeper-logic.js";
+import { fmtUsdc, send, view } from "./lib/chain";
+import { readDeployments, ROOT } from "./lib/deployments";
+import { classifyError, isPayable, sleep, withRetry, type ObligationLike } from "./lib/keeper-logic";
 
 const LOG = resolve(ROOT, "logs/keeper.jsonl");
 

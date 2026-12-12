@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { Client as PriceAdapter } from "price-adapter";
 import { Client as Vault, networks } from "rentstar-vault";
-import { requiredReserve, type Obligation, type State } from "./index.js";
+import { requiredReserve, type Obligation, type State } from "./index";
 
 const rpcUrl = process.env.TESTNET_RPC_URL ?? "https://soroban-testnet.stellar.org";
 const vault = new Vault({ ...networks.testnet, rpcUrl });

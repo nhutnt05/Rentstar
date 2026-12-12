@@ -1,8 +1,8 @@
 // Demo seed (docs/06 "Demo seed"): Valentina deposits 180 USDC, 45,000 CLP x 6 monthly
 // from now + 10 days, pool seeded with 5 USDC interest. Never calls the faucet.
-import { address, ROLES } from "./lib/env.js";
-import { fmtUsdc, send, USDC_UNIT, view } from "./lib/chain.js";
-import { readDeployments, writeDeployments } from "./lib/deployments.js";
+import { address, ROLES } from "./lib/env";
+import { fmtUsdc, send, USDC_UNIT, view } from "./lib/chain";
+import { readDeployments, writeDeployments } from "./lib/deployments";
 
 const DAY = 86_400n;
 const DEPOSIT = 180n * USDC_UNIT;

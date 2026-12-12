@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { applyBpsUp, ceilDiv, EngineError, indexAmount, toUsdc } from "./index.js";
+import { applyBpsUp, ceilDiv, EngineError, indexAmount, toUsdc } from "./index";
 
 interface Vector {
   name: string;

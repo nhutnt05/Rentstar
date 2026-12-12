@@ -7,13 +7,20 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "typecheck": "next typegen && tsc --noEmit"
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "vitest run"
   },
   "dependencies": {
     "@creit-tech/stellar-wallets-kit": "jsr:^2.8.0",
+    "@rentstar/engine": "workspace:*",
+    "@rentstar/scripts": "workspace:*",
+    "@stellar/stellar-sdk": "17.5.0",
     "next": "16.5.1",
+    "price-adapter": "workspace:*",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "rentstar-vault": "workspace:*",
+    "server-only": "^0.0.1"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",

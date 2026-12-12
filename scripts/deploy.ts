@@ -3,10 +3,10 @@
 // init/config call goes through @stellar/stellar-sdk.
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { address, env, ROLES, stellar } from "./lib/env.js";
-import { other, send } from "./lib/chain.js";
-import { ROOT, writeDeployments, type Deployments } from "./lib/deployments.js";
-import { relayOnce } from "./relayer.js";
+import { address, env, ROLES, stellar } from "./lib/env";
+import { other, send } from "./lib/chain";
+import { ROOT, writeDeployments, type Deployments } from "./lib/deployments";
+import { relayOnce } from "./relayer";
 
 const WASM_DIR = resolve(ROOT, "contracts/target/wasm32v1-none/release");
 const DAY = 86_400n;

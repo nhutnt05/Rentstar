@@ -1,7 +1,7 @@
 // Reads a vault's on-chain state into the engine's State (docs/03 §1), with the same
 // staleness-checked prices the vault uses (PriceAdapter.price).
 import type { Obligation, PriceInfo, State } from "@rentstar/engine";
-import { view } from "./chain.js";
+import { view } from "./chain";
 
 interface ConfigView {
   price_adapter: string;

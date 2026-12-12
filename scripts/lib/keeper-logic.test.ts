@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyError, isPayable, nextDue, withRetry, type ObligationLike } from "./keeper-logic.js";
+import { classifyError, isPayable, nextDue, withRetry, type ObligationLike } from "./keeper-logic";
 
 const DAY = 86_400n;
 const ob = (over: Partial<ObligationLike> = {}): ObligationLike => ({

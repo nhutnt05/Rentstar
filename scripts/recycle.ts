@@ -1,9 +1,9 @@
 // USDC recycling (docs/06): pull every USDC of the previous deployment back to admin
 // so demo:reset never needs the faucet. Each step logs and continues on error.
 import { pathToFileURL } from "node:url";
-import { address, ROLES, type Role } from "./lib/env.js";
-import { fmtUsdc, send, view } from "./lib/chain.js";
-import { readDeployments } from "./lib/deployments.js";
+import { address, ROLES, type Role } from "./lib/env";
+import { fmtUsdc, send, view } from "./lib/chain";
+import { readDeployments } from "./lib/deployments";
 
 interface ObligationView {
   id: number;

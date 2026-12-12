@@ -2,10 +2,10 @@
 //   pnpm relayer          loop every 5 min
 //   pnpm relayer --once   one pass (used by deploy.ts)
 import { pathToFileURL } from "node:url";
-import { env } from "./lib/env.js";
-import { other, send, view, viewMainnet } from "./lib/chain.js";
-import { readDeployments } from "./lib/deployments.js";
-import { rescale, shouldPush, type Quote } from "./lib/relay.js";
+import { env } from "./lib/env";
+import { other, send, view, viewMainnet } from "./lib/chain";
+import { readDeployments } from "./lib/deployments";
+import { rescale, shouldPush, type Quote } from "./lib/relay";
 
 const INTERVAL_MS = 5 * 60 * 1000;
 
@@ -36,6 +36,8 @@ export interface OracleSnapshotRow {
   ageSecs: number;
   /** UI label: mocks must be labelled (AGENTS.md). */
   source: "FX: mock mirroring Reflector mainnet" | "FX: Reflector testnet";
+  /** Reflector MAINNET latest record (simulated read), rescaled to `decimals`; null if unavailable. */
+  mainnet: { price: string; timestamp: number } | null;
   lastRelay: (RelayLog & { at: string }) | null;
 }
 
@@ -47,6 +49,8 @@ export async function getOracleSnapshot(): Promise<OracleSnapshotRow[]> {
   const d = readDeployments();
   if (!d) throw new Error("no deployments/testnet.json — run pnpm deploy:testnet first");
   const now = Math.floor(Date.now() / 1000);
+  const reflector = env("REFLECTOR_FX_MAINNET");
+  const srcDec = await viewMainnet<number>(reflector, "decimals").catch(() => null);
   return Promise.all(
     currencies().map(async (cur) => {
       const p = await view<{ price: bigint; decimals: number; timestamp: bigint }>(
@@ -55,6 +59,14 @@ export async function getOracleSnapshot(): Promise<OracleSnapshotRow[]> {
         { currency: cur },
       );
       const ts = Number(p.timestamp);
+      let mainnet: OracleSnapshotRow["mainnet"] = null;
+      if (srcDec !== null) {
+        const recs = await viewMainnet<Quote[] | undefined>(reflector, "prices", { asset: other(cur), records: 1 }).catch(
+          () => undefined,
+        );
+        const top = recs?.[0];
+        if (top) mainnet = { price: rescale(top.price, srcDec, p.decimals).toString(), timestamp: Number(top.timestamp) };
+      }
       return {
         currency: cur,
         price: p.price.toString(),
@@ -62,6 +74,7 @@ export async function getOracleSnapshot(): Promise<OracleSnapshotRow[]> {
         timestamp: ts,
         ageSecs: now - ts,
         source: d.currencySources?.[cur] ? "FX: Reflector testnet" : "FX: mock mirroring Reflector mainnet",
+        mainnet,
         lastRelay: lastRelay.get(cur) ?? null,
       } satisfies OracleSnapshotRow;
     }),

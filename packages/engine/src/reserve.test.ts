@@ -1,6 +1,6 @@
 // Same scenarios and hand-computed numbers as contracts/vault/src/test.rs.
 import { describe, expect, it } from "vitest";
-import { DAY, EngineError, occurrences, requiredReserve, YEAR, type Obligation, type State } from "./index.js";
+import { DAY, EngineError, occurrences, requiredReserve, YEAR, type Obligation, type State } from "./index";
 
 const NOW = 1_700_000_000n;
 const USDC = 10_000_000n;
