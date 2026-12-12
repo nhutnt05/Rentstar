@@ -4,7 +4,7 @@
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { address, env, ROLES, stellar } from "./lib/env";
-import { other, send } from "./lib/chain";
+import { other, send, TESTNET_SERVER } from "./lib/chain";
 import { ROOT, writeDeployments, type Deployments } from "./lib/deployments";
 import { relayOnce } from "./relayer";
 
@@ -25,6 +25,7 @@ function deployWasm(name: string): string {
 
 export async function deployAll(): Promise<Deployments> {
   const t0 = Date.now();
+  const deployedLedger = (await TESTNET_SERVER().getLatestLedger()).sequence; // activity feed scans events from here
   const usdc = env("USDC_TESTNET");
   const reflectorTestnet = env("REFLECTOR_FX_TESTNET");
 
@@ -78,6 +79,7 @@ export async function deployAll(): Promise<Deployments> {
   const d: Deployments = {
     network: "testnet",
     deployedAt: new Date().toISOString(),
+    deployedLedger,
     usdc,
     reflectorTestnet,
     contracts: { mockOracle, priceAdapter, vault, mockYield },

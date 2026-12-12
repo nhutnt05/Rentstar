@@ -25,6 +25,8 @@ export const DEPLOYMENTS = resolve(ROOT, "deployments/testnet.json");
 export interface Deployments {
   network: "testnet";
   deployedAt: string;
+  /** Latest ledger when the deploy started: getEvents scans from here (Day 7). Older files lack it. */
+  deployedLedger?: number;
   usdc: string;
   reflectorTestnet: string;
   contracts: {

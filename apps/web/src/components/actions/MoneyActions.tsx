@@ -6,6 +6,7 @@ import { AmountUsdc } from "@/components/Amount";
 import { Card } from "@/components/dashboard/Card";
 import type { LadderRowJson, ObligationJson, StateJson } from "@/lib/api";
 import { formatDate, formatLocal, formatUsdc, parseDecimal, USDC_DECIMALS } from "@/lib/format";
+import { useUrlParam } from "@/lib/readonly";
 import { TxResult } from "./TxResult";
 import { useTx } from "./useOwnerVault";
 import type { Client as Vault } from "rentstar-vault";
@@ -73,7 +74,11 @@ function UsdcField({
 }
 
 export function DepositCard({ s, canSign, writer, onDone }: Props) {
-  const [value, setValue] = useState("");
+  // Prefill from ?amount= (TopUpRequired banner); typing replaces it. Ignored if not a valid amount.
+  const param = useUrlParam("amount");
+  const prefill = param !== null && parseDecimal(param, USDC_DECIMALS) !== null ? param : "";
+  const [typed, setValue] = useState<string | null>(null);
+  const value = typed ?? prefill;
   const { st, run } = useTx<void>("deposit", onDone);
   const amount = value ? parseDecimal(value, USDC_DECIMALS) : null;
   const wallet = s.ownerUsdc !== null ? BigInt(s.ownerUsdc) : null;

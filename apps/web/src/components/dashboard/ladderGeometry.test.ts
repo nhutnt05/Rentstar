@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LadderRowJson } from "@/lib/api";
-import { barPath, DAY, layoutLadder, MAX_BARS, niceStep } from "./ladderGeometry";
+import { barPath, DAY, layoutLadder, MAX_ROWS, niceStep } from "./ladderGeometry";
 
 const NOW = 1_800_000_000;
 const row = (i: number, due: number, usdc: bigint, coveredBy: LadderRowJson["coveredBy"] = "liquid"): LadderRowJson => ({
@@ -45,9 +45,9 @@ describe("layoutLadder", () => {
     expect(g.roomyLabels).toBe(true);
   });
 
-  it("caps at 12 bars and drops to icon labels when crowded", () => {
+  it("caps at 15 bars (3 paid + 12 upcoming) and drops to icon labels when crowded", () => {
     const g = layoutLadder(monthly(20), { ...opts, width: 480 });
-    expect(g.bars).toHaveLength(MAX_BARS);
+    expect(g.bars).toHaveLength(MAX_ROWS);
     expect(g.roomyLabels).toBe(false);
   });
 

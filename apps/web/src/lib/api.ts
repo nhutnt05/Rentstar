@@ -5,7 +5,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 type Big = string; // bigint as decimal string
 
-export type CoveredBy = "liquid" | "deployed" | "short";
+/** "paid" exists only in the UI (rows built from Paid events); the engine ladder never returns it. */
+export type CoveredBy = "liquid" | "deployed" | "short" | "paid";
 
 export interface LadderRowJson {
   id: number;
@@ -17,6 +18,9 @@ export interface LadderRowJson {
   cumulative: Big;
   coveredBy: CoveredBy;
   inHorizon: boolean;
+  /** Paid rows only: payment tx and on-chain paid_at (vault clock). */
+  txHash?: string;
+  paidAt?: Big;
 }
 
 export interface ObligationJson {

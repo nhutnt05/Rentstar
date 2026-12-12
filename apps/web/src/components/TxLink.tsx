@@ -1,10 +1,12 @@
 const EXPLORER = "https://stellar.expert/explorer/testnet";
 
+export const txUrl = (hash: string): string => `${EXPLORER}/tx/${hash}`;
+
 /** Link to a transaction on stellar.expert (testnet). */
 export function TxLink({ hash, label, className = "" }: { hash: string; label?: string; className?: string }) {
   return (
     <a
-      href={`${EXPLORER}/tx/${hash}`}
+      href={txUrl(hash)}
       target="_blank"
       rel="noopener noreferrer"
       className={`font-mono text-gold-300 underline-offset-2 hover:underline ${className}`}

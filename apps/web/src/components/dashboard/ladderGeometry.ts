@@ -4,6 +4,8 @@ import type { LadderRowJson } from "@/lib/api";
 
 export const DAY = 86_400;
 export const MAX_BARS = 12; // docs/04: next 6–12 occurrences
+export const MAX_PAID = 3; // most recent paid months shown with a PAID stamp
+export const MAX_ROWS = MAX_BARS + MAX_PAID;
 const BAR_MAX = 24; // dataviz mark spec: bars <= 24px
 const RADIUS = 4;
 
@@ -66,7 +68,7 @@ export function layoutLadder(
   o: { now: string; horizonSecs: string; buffer: string; width: number; height: number; margins?: Margins },
 ): LadderGeom {
   const m = o.margins ?? MARGINS;
-  const rows = allRows.slice(0, MAX_BARS);
+  const rows = allRows.slice(0, MAX_ROWS);
   const now = Number(o.now);
   const windowEnd = now + Number(o.horizonSecs);
   const dues = rows.map((r) => Number(r.due));

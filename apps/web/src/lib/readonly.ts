@@ -11,3 +11,12 @@ export function useReadOnlyParam(): boolean {
     () => false,
   );
 }
+
+/** A query-string value (null when absent), e.g. ?amount= from the "Deposit X USDC" banner. */
+export function useUrlParam(name: string): string | null {
+  return useSyncExternalStore(
+    noSubscribe,
+    () => new URLSearchParams(window.location.search).get(name),
+    () => null,
+  );
+}

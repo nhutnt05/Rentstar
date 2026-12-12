@@ -1,14 +1,18 @@
 "use client";
 // /app dashboard (docs/04 §/app): runway, reserve gauge, cash ladder, FX — all from /api/state and
 // /api/oracle (chain views + engine). Data loads only once a wallet is connected.
+import Link from "next/link";
 import { useState } from "react";
 import { Banner, NotConnected, PageShell } from "@/components/AppChrome";
 import { AddressLink } from "@/components/TxLink";
 import { useApi, type OracleRowJson, type StateJson } from "@/lib/api";
-import { formatDateTime } from "@/lib/format";
+import type { ActivityJson } from "@/lib/activity";
+import { formatDate, formatDateTime, formatUsdc } from "@/lib/format";
 import { useReadOnlyParam } from "@/lib/readonly";
 import { useWallet } from "@/lib/wallet";
+import { ActivityFeed } from "./ActivityFeed";
 import { SkeletonBlock, SkeletonCard } from "./Card";
+import { paidRows, topUpNeeded } from "./derive";
 import { DemoPanel } from "./DemoPanel";
 import { FxCard } from "./FxCard";
 import { LadderTimeline } from "./LadderTimeline";
@@ -28,8 +32,10 @@ export function Dashboard() {
   const oracle = useApi<{ rows: OracleRowJson[] }>("/api/oracle", { enabled: connected, refreshMs: 60_000 });
   const stress = useApi<StressJson>("/api/stress", { enabled: connected });
   const demo = useApi<{ enabled: boolean; poolPaused?: boolean }>("/api/demo", { enabled: connected, refreshMs: 0 });
+  const activity = useApi<ActivityJson>("/api/activity", { enabled: connected, refreshMs: 60_000 });
   const reloadAll = () => {
     state.reload();
+    activity.reload();
     oracle.reload();
     stress.reload();
     demo.reload();
@@ -45,6 +51,10 @@ export function Dashboard() {
   }
 
   const s = state.data;
+  const events = activity.data?.events ?? [];
+  const topUp = s ? topUpNeeded(s, events) : null;
+  // Amount the owner must send: rounded UP to cents so the deposit is never short (format.ts).
+  const topUpText = topUp ? formatUsdc(topUp.amount, { rounding: "ceil", unit: false }) : "";
   return (
     <PageShell
       title="Dashboard"
@@ -79,6 +89,23 @@ export function Dashboard() {
         </Banner>
       )}
 
+      {s && topUp && (
+        <Banner tone="red">
+          <span aria-hidden>⚠ </span>
+          <b>Top-up required.</b>{" "}
+          {topUp.reason === "short-after-recall"
+            ? "Even after recalling everything from yield, the vault cannot cover the payments in the reserve window."
+            : "The keeper could not recall from yield, so liquid USDC is below the reserve."}{" "}
+          Deposit {topUpText} USDC{topUp.due !== null ? ` before ${formatDate(topUp.due)}` : ""}.{" "}
+          <Link
+            href={`/app/deposit?amount=${topUpText.replace(/,/g, "")}`}
+            className="ml-1 inline-block rounded-md bg-gold-400 px-3 py-1 font-semibold text-navy-950 hover:bg-gold-300"
+          >
+            Deposit {topUpText} USDC
+          </Link>
+        </Banner>
+      )}
+
       {s ? (
         <div className="grid gap-5 lg:grid-cols-2">
           <RunwayCard s={s} />
@@ -89,7 +116,7 @@ export function Dashboard() {
             </div>
           )}
           <div className="lg:col-span-2">
-            <LadderTimeline s={s} />
+            <LadderTimeline s={s} paid={paidRows(events, s)} />
           </div>
           <div className="lg:col-span-2">
             {stress.data ? (
@@ -107,6 +134,15 @@ export function Dashboard() {
               <Banner tone="amber">FX rates unavailable: {oracle.error}</Banner>
             ) : (
               <SkeletonCard title="FX rates" lines={2} />
+            )}
+          </div>
+          <div className="lg:col-span-2">
+            {activity.data ? (
+              <ActivityFeed a={activity.data} now={activity.updatedAt ?? 0} />
+            ) : activity.error ? (
+              <Banner tone="amber">Activity unavailable: {activity.error}</Banner>
+            ) : (
+              <SkeletonCard title="Activity" lines={4} />
             )}
           </div>
         </div>

@@ -3,11 +3,14 @@
 // costs at today's rate, coloured AND labelled by what covers it (liquid / yield / short).
 // Dashed reference line at now + H ("Reserve window"); buffer as a band. Hover/focus tooltip and a
 // table view carry every number (dataviz skill: marks, interaction, accessibility).
+// Paid months (Day 7, from Paid events) sit left of "Today" with a "PAID ✓" stamp linking the tx.
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { CoveredBy, LadderRowJson, ObligationJson, StateJson } from "@/lib/api";
 import { formatDate, formatLocal, formatUsdc } from "@/lib/format";
+import { PaidStamp } from "@/components/PaidStamp";
+import { txUrl } from "@/components/TxLink";
 import { Card } from "./Card";
-import { DAY, layoutLadder, MAX_BARS } from "./ladderGeometry";
+import { DAY, layoutLadder, MAX_BARS, MAX_PAID } from "./ladderGeometry";
 
 const HEIGHT = 280;
 
@@ -15,6 +18,8 @@ export const COVERAGE: Record<CoveredBy, { label: string; short: string; icon: s
   liquid: { label: "Liquid", short: "Liquid", icon: "✓", fill: "var(--color-ladder-liquid)", note: "paid from liquid USDC" },
   deployed: { label: "In yield", short: "Yield", icon: "↺", fill: "var(--color-ladder-yield)", note: "paid after recalling from the yield pool" },
   short: { label: "Short", short: "Short", icon: "✕", fill: "var(--color-ladder-short)", note: "not covered: deposit before the due date" },
+  // Muted on purpose (done, not a risk state); identity comes from the PAID stamp + label, not the colour.
+  paid: { label: "Paid", short: "Paid", icon: "✓", fill: "var(--color-navy-600)", note: "paid to the landlord" },
 };
 
 function useWidth<T extends HTMLElement>() {
@@ -30,18 +35,20 @@ function useWidth<T extends HTMLElement>() {
   return [ref, width] as const;
 }
 
-export function LadderTimeline({ s }: { s: StateJson }) {
+export function LadderTimeline({ s, paid = [] }: { s: StateJson; paid?: LadderRowJson[] }) {
   const [box, width] = useWidth<HTMLDivElement>();
   const [active, setActive] = useState<number | null>(null);
   const hatch = useId().replace(/:/g, "");
   const obligations = useMemo(() => new Map(s.obligations.map((o) => [o.id, o])), [s.obligations]);
   const horizonDays = Number(BigInt(s.policy.horizonSecs) / BigInt(DAY));
+  const shown = useMemo(() => [...paid.slice(-MAX_PAID), ...s.ladder.slice(0, MAX_BARS)], [paid, s.ladder]);
+  const upcoming = shown.filter((r) => r.coveredBy !== "paid").length;
   const g = useMemo(
-    () => (width > 0 ? layoutLadder(s.ladder, { now: s.now, horizonSecs: s.policy.horizonSecs, buffer: s.policy.buffer, width, height: HEIGHT }) : null),
-    [s.ladder, s.now, s.policy.horizonSecs, s.policy.buffer, width],
+    () => (width > 0 ? layoutLadder(shown, { now: s.now, horizonSecs: s.policy.horizonSecs, buffer: s.policy.buffer, width, height: HEIGHT }) : null),
+    [shown, s.now, s.policy.horizonSecs, s.policy.buffer, width],
   );
   const hasBuffer = BigInt(s.policy.buffer) > 0n;
-  const shown = s.ladder.slice(0, MAX_BARS);
+  const firstUpcoming = g?.bars.find((b) => b.row.coveredBy !== "paid");
   const used = new Set(shown.map((r) => r.coveredBy));
   const bar = active !== null ? g?.bars[active] : undefined;
 
@@ -50,13 +57,13 @@ export function LadderTimeline({ s }: { s: StateJson }) {
       title="Cash ladder"
       aside={
         <span className="text-xs text-slate-400">
-          next {shown.length} payment{shown.length === 1 ? "" : "s"} · USDC at today&apos;s rate
+          next {upcoming} payment{upcoming === 1 ? "" : "s"} · USDC at today&apos;s rate
         </span>
       }
     >
       {/* Legend: one row above the plot; swatch beside text, text in text ink. */}
       <ul className="mb-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-300">
-        {(Object.keys(COVERAGE) as CoveredBy[]).map((k) => (
+        {(Object.keys(COVERAGE) as CoveredBy[]).filter((k) => k !== "paid" || used.has("paid")).map((k) => (
           <li key={k} className={`flex items-center gap-1.5 ${used.has(k) ? "" : "opacity-50"}`}>
             <span className="inline-block size-3 rounded-sm" style={{ background: COVERAGE[k].fill }} aria-hidden />
             {COVERAGE[k].icon} {COVERAGE[k].label}
@@ -83,7 +90,7 @@ export function LadderTimeline({ s }: { s: StateJson }) {
               width={g.width}
               height={g.height}
               role="img"
-              aria-label={`Cash ladder: ${shown.length} upcoming payments. ${summarize(shown)}`}
+              aria-label={`Cash ladder: ${upcoming} upcoming payments. ${summarize(shown)}`}
               onMouseLeave={() => setActive(null)}
             >
               <defs>
@@ -157,9 +164,9 @@ export function LadderTimeline({ s }: { s: StateJson }) {
               </text>
 
               {/* selective direct label: the next payment's amount at its bar tip */}
-              {g.bars[0] && (
-                <text x={g.bars[0].cx} y={g.bars[0].y - 6} textAnchor="middle" className="fill-white text-[11px] font-medium tabular-nums">
-                  {formatUsdc(g.bars[0].row.usdc, { unit: false })}
+              {firstUpcoming && (
+                <text x={firstUpcoming.cx} y={firstUpcoming.y - 6} textAnchor="middle" className="fill-white text-[11px] font-medium tabular-nums">
+                  {formatUsdc(firstUpcoming.row.usdc, { unit: false })}
                 </text>
               )}
 
@@ -194,6 +201,25 @@ export function LadderTimeline({ s }: { s: StateJson }) {
                   className="cursor-default outline-none focus-visible:stroke-gold-300 focus-visible:stroke-2"
                 />
               ))}
+              {/* PAID stamps on top of the hit targets so they stay clickable */}
+              {g.bars
+                .filter((b) => b.row.coveredBy === "paid" && b.row.txHash)
+                .map((b) => (
+                  <a
+                    key={`p-${b.row.id}-${b.row.k}`}
+                    href={txUrl(b.row.txHash!)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`Paid ${formatDate(b.row.due)}: view the payment transaction`}
+                  >
+                    <g transform={`translate(${b.cx},${b.y - 16}) rotate(-8)`}>
+                      <rect x={-27} y={-9} width={54} height={18} rx={3} fill="var(--color-navy-900)" stroke="var(--color-gold-300)" strokeWidth={1.5} />
+                      <text textAnchor="middle" dy="0.35em" className="fill-gold-300 text-[10px] font-bold tracking-wider">
+                        PAID ✓
+                      </text>
+                    </g>
+                  </a>
+                ))}
             </svg>
           )
         )}
@@ -227,7 +253,7 @@ function describe(row: LadderRowJson, ob: ObligationJson | undefined): string {
 
 function summarize(rows: LadderRowJson[]): string {
   const n = (k: CoveredBy) => rows.filter((r) => r.coveredBy === k).length;
-  return `${n("liquid")} covered by liquid, ${n("deployed")} by yield, ${n("short")} short.`;
+  return `${n("paid") ? `${n("paid")} paid, ` : ""}${n("liquid")} covered by liquid, ${n("deployed")} by yield, ${n("short")} short.`;
 }
 
 function Tooltip({ row, ob, left, top }: { row: LadderRowJson; ob: ObligationJson | undefined; left: number; top: number }) {
@@ -244,9 +270,18 @@ function Tooltip({ row, ob, left, top }: { row: LadderRowJson; ob: ObligationJso
       </p>
       <p className="mt-1 text-slate-300">{localOf(row, ob)}</p>
       <dl className="mt-2 space-y-0.5 text-slate-300">
-        <Row k="Pays (today's rate)" v={formatUsdc(row.usdc, { rounding: "ceil" })} />
-        {row.inHorizon && <Row k="Held in reserve" v={formatUsdc(row.reserve, { rounding: "ceil" })} />}
-        <Row k="Cumulative" v={formatUsdc(row.cumulative)} />
+        {row.coveredBy === "paid" ? (
+          <>
+            <Row k="Paid (USDC sent)" v={formatUsdc(row.usdc, { digits: 7 })} />
+            {row.paidAt && <Row k="Paid at (vault clock)" v={formatDate(row.paidAt)} />}
+          </>
+        ) : (
+          <>
+            <Row k="Pays (today's rate)" v={formatUsdc(row.usdc, { rounding: "ceil" })} />
+            {row.inHorizon && <Row k="Held in reserve" v={formatUsdc(row.reserve, { rounding: "ceil" })} />}
+            <Row k="Cumulative" v={formatUsdc(row.cumulative)} />
+          </>
+        )}
       </dl>
       <p className="mt-2 flex items-center gap-1.5 text-slate-200">
         <span className="inline-block size-2.5 rounded-sm" style={{ background: c.fill }} aria-hidden />
@@ -286,9 +321,15 @@ function LadderTable({ rows, obligations }: { rows: LadderRowJson[]; obligations
               <td className="py-1 pr-3">{localOf(r, obligations.get(r.id))}</td>
               <td className="py-1 pr-3 text-right">{formatUsdc(r.usdc, { unit: false })}</td>
               <td className="py-1 pr-3 text-right">{r.inHorizon ? formatUsdc(r.reserve, { unit: false }) : "—"}</td>
-              <td className="py-1 pr-3 text-right">{formatUsdc(r.cumulative, { unit: false })}</td>
+              <td className="py-1 pr-3 text-right">{r.coveredBy === "paid" ? "—" : formatUsdc(r.cumulative, { unit: false })}</td>
               <td className="py-1">
-                {COVERAGE[r.coveredBy].icon} {COVERAGE[r.coveredBy].label}
+                {r.coveredBy === "paid" && r.txHash ? (
+                  <PaidStamp hash={r.txHash} />
+                ) : (
+                  <>
+                    {COVERAGE[r.coveredBy].icon} {COVERAGE[r.coveredBy].label}
+                  </>
+                )}
               </td>
             </tr>
           ))}

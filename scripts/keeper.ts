@@ -12,6 +12,8 @@ const LOG = resolve(ROOT, "logs/keeper.jsonl");
 
 interface LogEntry {
   ts: string;
+  /** Vault the entry is about (Day 7: the activity feed filters the shared log by vault). */
+  vault?: string;
   action: "pay" | "rebalance";
   id?: number;
   txHash: string | null;
@@ -31,13 +33,13 @@ async function submit(action: LogEntry["action"], vault: string, args: Record<st
   const fn = action === "pay" ? "pay" : "rebalance";
   try {
     const { hash } = await withRetry(() => send(vault, fn, args, "keeper"));
-    return record({ action, ...(id !== undefined ? { id } : {}), txHash: hash, result: "ok" });
+    return record({ action, vault, ...(id !== undefined ? { id } : {}), txHash: hash, result: "ok" });
   } catch (e) {
     const msg = String((e as Error)?.message ?? e);
     const c = classifyError(msg);
     const result =
       c.kind === "noop" ? `noop (contract #${c.code})` : c.kind === "contract" ? `error (contract #${c.code})` : `error: ${msg.split("\n")[0]}`;
-    return record({ action, ...(id !== undefined ? { id } : {}), txHash: null, result });
+    return record({ action, vault, ...(id !== undefined ? { id } : {}), txHash: null, result });
   }
 }
 
@@ -73,7 +75,7 @@ export async function keeperOnce(vault: string): Promise<LogEntry[]> {
     }
   } catch (e) {
     // e.g. StalePrice: required_reserve reverts until the relayer pushes a fresh price.
-    out.push(record({ action: "rebalance", txHash: null, result: `skipped: ${String((e as Error).message).split("\n")[0]}` }));
+    out.push(record({ action: "rebalance", vault, txHash: null, result: `skipped: ${String((e as Error).message).split("\n")[0]}` }));
   }
   return out;
 }
