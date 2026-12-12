@@ -4,6 +4,6 @@ export * from "./types.js";
 export const networks = {
   testnet: {
     networkPassphrase: "Test SDF Network ; September 2015",
-    contractId: "CBDVUUFYSNKCRA4DM7Z73OZQ4ZXRXB7RHKQMRHSK4DP2ANUURJ3QCDMP",
+    contractId: "CAG4TSF7E4BSLTDJUYP3GICY3HBG3ZVVL6MVONQSBHOXAAPAMH4HHMQI",
   },
 } as const;
