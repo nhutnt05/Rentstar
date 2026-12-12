@@ -66,3 +66,51 @@ export function formatFx(price: bigint | string, decimals: number, currency: str
   const nf = new Intl.NumberFormat("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
   return `1 USD = ${fmt(nf, toDecimalString(scaled, digits))} ${currency}`;
 }
+
+// ---------- time (display only: unix seconds are not money) ----------
+
+const asSecs = (v: bigint | string | number): number => Number(v);
+
+/** Unix seconds -> "Dec 22, 2026" (UTC, so every viewer sees the same date as the contract's due). */
+export function formatDate(secs: bigint | string | number, o: { year?: boolean } = {}): string {
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    ...(o.year === false ? {} : { year: "numeric" }),
+    timeZone: "UTC",
+  }).format(asSecs(secs) * 1000);
+}
+
+/** Unix seconds -> "Dec 22, 2026, 14:05 UTC". */
+export function formatDateTime(secs: bigint | string | number): string {
+  const d = new Intl.DateTimeFormat("en-US", {
+    month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "UTC",
+  }).format(asSecs(secs) * 1000);
+  return `${d} UTC`;
+}
+
+/** Age in seconds -> "45 s ago", "12 min ago", "3 h ago", "2 d ago". */
+export function formatAge(secs: number): string {
+  if (secs < 0) return "in the future";
+  if (secs < 60) return `${Math.floor(secs)} s ago`;
+  if (secs < 3600) return `${Math.floor(secs / 60)} min ago`;
+  if (secs < 86_400) return `${Math.floor(secs / 3600)} h ago`;
+  return `${Math.floor(secs / 86_400)} d ago`;
+}
+
+/** Relative difference a vs b in basis points, bigint, truncated toward zero; null when b is 0. */
+export function diffBps(a: bigint | string, b: bigint | string): bigint | null {
+  const x = asBig(a);
+  const y = asBig(b);
+  if (y === 0n) return null;
+  return ((x - y) * 10_000n) / y;
+}
+
+/** Basis points -> "+12.27%", "-0.05%", "0.00%". */
+export function formatBps(bps: bigint | number): string {
+  const b = BigInt(bps);
+  const sign = b > 0n ? "+" : b < 0n ? "-" : "";
+  const abs = b < 0n ? -b : b;
+  return `${sign}${abs / 100n}.${(abs % 100n).toString().padStart(2, "0")}%`;
+}
+

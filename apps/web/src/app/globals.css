@@ -14,6 +14,12 @@
   --color-covered: #22c55e;
   --color-risk: #f59e0b;
   --color-short: #ef4444;
+  /* Ladder chart marks (dataviz validator, dark, surface navy-900: lightness band, chroma, contrast
+     and adjacent CVD pass; liquid vs short are close under deutan, so every bar also carries a text
+     label + icon and short bars a hatch). Text never uses these. */
+  --color-ladder-liquid: #16a34a;
+  --color-ladder-yield: #818cf8;
+  --color-ladder-short: #ef4444;
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }

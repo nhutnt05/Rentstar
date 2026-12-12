@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatFx, formatLocal, formatUsdc, toDecimalString } from "./format";
+import { formatFx, formatLocal, formatUsdc, toDecimalString, formatDate, formatDateTime, formatAge, diffBps, formatBps } from "./format";
 
 describe("toDecimalString", () => {
   it("is exact", () => {
@@ -39,4 +39,27 @@ describe("formatFx", () => {
     expect(formatFx(96_594_239_628n, 14, "CLP")).toBe("1 USD = 1,035.26 CLP");
   });
   it("handles a missing price", () => expect(formatFx(0n, 14, "CLP")).toBe("— CLP"));
+});
+
+describe("time and bps helpers", () => {
+  it("formatDate in UTC", () => {
+    expect(formatDate(1_798_329_600n)).toBe("Dec 27, 2026");
+    expect(formatDate("1798329600", { year: false })).toBe("Dec 27");
+  });
+  it("formatDateTime", () => expect(formatDateTime(1_798_329_600 + 3_900)).toBe("Dec 27, 2026, 01:05 UTC"));
+  it("formatAge", () => {
+    expect(formatAge(45)).toBe("45 s ago");
+    expect(formatAge(720)).toBe("12 min ago");
+    expect(formatAge(45_720)).toBe("12 h ago");
+    expect(formatAge(200_000)).toBe("2 d ago");
+  });
+  it("diffBps truncates, formatBps pads", () => {
+    expect(diffBps(108_315_357_993n, 96_479_022_300n)).toBe(1226n);
+    expect(diffBps(1n, 0n)).toBeNull();
+    expect(formatBps(1226n)).toBe("+12.26%");
+    expect(formatBps(-5)).toBe("-0.05%");
+    expect(formatBps(0)).toBe("0.00%");
+    expect(formatBps(1200)).toBe("+12.00%");
+    expect(formatBps(1210)).toBe("+12.10%");
+  });
 });

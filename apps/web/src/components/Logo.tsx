@@ -10,7 +10,9 @@ export function Logo() {
   return (
     <span className="flex items-center gap-2 text-lg font-semibold tracking-tight text-white">
       <StarMark className="h-7 w-7 text-gold-400" />
-      Rent<span className="text-gold-400">star</span>
+      <span>
+        Rent<span className="text-gold-400">star</span>
+      </span>
     </span>
   );
 }

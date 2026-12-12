@@ -50,7 +50,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       if (cancelled) return;
       StellarWalletsKit.init({ modules: [new VarialModule()], network: Networks.TESTNET });
       off = StellarWalletsKit.on(KitEventType.STATE_UPDATED, (e) => setAddress(e.payload.address ?? null));
-      setKit(StellarWalletsKit);
+      setKit(() => StellarWalletsKit); // a class is a function: wrap it, or React calls it as an updater
       try {
         const { address: a } = await StellarWalletsKit.getAddress(); // restored session, if any
         setAddress(a);

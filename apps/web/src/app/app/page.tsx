@@ -1,5 +1,8 @@
-import { Stub } from "@/components/Stub";
+import type { Metadata } from "next";
+import { Dashboard } from "@/components/dashboard/Dashboard";
 
-export default function Dashboard() {
-  return <Stub title="Dashboard">Runway, cash ladder, reserve gauge, FX, stress and agent panels (Day 7).</Stub>;
+export const metadata: Metadata = { title: "Dashboard — Rentstar" };
+
+export default function DashboardPage() {
+  return <Dashboard />;
 }
