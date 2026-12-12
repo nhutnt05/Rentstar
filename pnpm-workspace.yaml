@@ -2,5 +2,12 @@ packages:
   - "packages/*"
   - "packages/bindings/*"
   - "scripts"
+  - "apps/*"
 allowBuilds:
   esbuild: false # postinstall only re-checks the binary; @esbuild/<platform> optional dep already ships it
+  sharp: false # next/image optimisation not used for the demo; prebuilt @img/sharp-* optional deps if needed
+  unrs-resolver: false # eslint import resolver; ships prebuilt bindings
+  "@reown/appkit": false # WalletConnect (pulled by the wallets kit); not needed for Freighter
+  bufferutil: false # optional native speedup for ws; JS fallback
+  utf-8-validate: false # optional native speedup for ws; JS fallback
+  secp256k1: false # native binding; pure-JS fallback (elliptic)

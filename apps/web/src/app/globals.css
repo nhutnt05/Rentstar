@@ -1,0 +1,24 @@
+@import "tailwindcss";
+
+/* Rentstar: deep navy + warm gold (docs/04 "Visual identity"). Coverage colours: green / amber / red. */
+@theme {
+  --color-navy-950: #070d1f;
+  --color-navy-900: #0b1530;
+  --color-navy-800: #13214a;
+  --color-navy-700: #1c2f63;
+  --color-navy-600: #2a4384;
+  --color-gold-300: #f6dc93;
+  --color-gold-400: #f0c75e;
+  --color-gold-500: #e2ac35;
+  --color-gold-600: #c08a1d;
+  --color-covered: #22c55e;
+  --color-risk: #f59e0b;
+  --color-short: #ef4444;
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  background: var(--color-navy-950);
+  color: #e8ecf6;
+}
