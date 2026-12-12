@@ -1,7 +1,7 @@
 // Server-only: reads a vault through the generated bindings (packages/bindings) and maps it
 // to the engine's State. Contract IDs come from deployments/testnet.json (written by deploy.ts).
 import "server-only";
-import { StrKey } from "@stellar/stellar-sdk";
+import { Account, Address, BASE_FEE, Contract, contract, rpc, scValToNative, StrKey, TransactionBuilder } from "@stellar/stellar-sdk";
 import { Client as PriceAdapter } from "price-adapter";
 import { Client as Vault, type Config, type Obligation as ChainObligation } from "rentstar-vault";
 import type { Obligation, PriceInfo, State } from "@rentstar/engine";
@@ -101,4 +101,18 @@ export function contractError(e: unknown): string {
   if (!m) return msg.split("\n")[0] ?? msg;
   const code = Number(m[1]);
   return `${ERRORS[code] ?? "ContractError"} (#${code})`;
+}
+
+/**
+ * Token balance (SEP-41 `balance(id)`) by simulation; no signer, NULL_ACCOUNT source like the SDK's
+ * read calls. null if the call fails (e.g. the account has no USDC trustline).
+ */
+export async function tokenBalance(token: string, id: string): Promise<bigint | null> {
+  const tx = new TransactionBuilder(new Account(contract.NULL_ACCOUNT, "0"), { fee: BASE_FEE, networkPassphrase: NETWORK_PASSPHRASE })
+    .addOperation(new Contract(token).call("balance", new Address(id).toScVal()))
+    .setTimeout(30)
+    .build();
+  const sim = await new rpc.Server(rpcUrl()).simulateTransaction(tx);
+  if (rpc.Api.isSimulationError(sim) || !sim.result) return null;
+  return scValToNative(sim.result.retval) as bigint;
 }

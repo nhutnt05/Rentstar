@@ -114,3 +114,19 @@ export function formatBps(bps: bigint | number): string {
   return `${sign}${abs / 100n}.${(abs % 100n).toString().padStart(2, "0")}%`;
 }
 
+
+// ---------- input ----------
+
+/**
+ * User-typed decimal ("1,234.5", "45000") -> integer minor units, exact (no float).
+ * Returns null for anything that is not a non-negative number or has more than `decimals` digits after the point.
+ */
+export function parseDecimal(input: string, decimals: number): bigint | null {
+  const s = input.trim().replace(/[,_\s]/g, "");
+  const m = /^(\d*)(?:\.(\d*))?$/.exec(s);
+  if (!m || s === "" || s === ".") return null;
+  const int = m[1] || "0";
+  const frac = m[2] ?? "";
+  if (frac.length > decimals) return null;
+  return BigInt(int) * 10n ** BigInt(decimals) + BigInt(frac.padEnd(decimals, "0") || "0");
+}

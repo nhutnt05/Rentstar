@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatFx, formatLocal, formatUsdc, toDecimalString, formatDate, formatDateTime, formatAge, diffBps, formatBps } from "./format";
+import { formatFx, formatLocal, formatUsdc, toDecimalString, formatDate, formatDateTime, formatAge, diffBps, formatBps, parseDecimal } from "./format";
 
 describe("toDecimalString", () => {
   it("is exact", () => {
@@ -61,5 +61,21 @@ describe("time and bps helpers", () => {
     expect(formatBps(0)).toBe("0.00%");
     expect(formatBps(1200)).toBe("+12.00%");
     expect(formatBps(1210)).toBe("+12.10%");
+  });
+});
+
+describe("parseDecimal", () => {
+  it("parses exactly", () => {
+    expect(parseDecimal("180", 7)).toBe(1_800_000_000n);
+    expect(parseDecimal("43.7463744", 7)).toBe(437_463_744n);
+    expect(parseDecimal("1,234.5", 2)).toBe(123_450n);
+    expect(parseDecimal(".5", 7)).toBe(5_000_000n);
+    expect(parseDecimal("45000", 0)).toBe(45_000n);
+    expect(parseDecimal("12345678901234567890.1234567", 7)).toBe(123_456_789_012_345_678_901_234_567n);
+  });
+  it("rejects bad input and excess precision", () => {
+    for (const bad of ["", ".", "-1", "1e3", "abc", "1.2.3"]) expect(parseDecimal(bad, 7)).toBeNull();
+    expect(parseDecimal("1.12345678", 7)).toBeNull();
+    expect(parseDecimal("45000.5", 0)).toBeNull();
   });
 });

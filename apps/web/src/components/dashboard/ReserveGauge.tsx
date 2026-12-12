@@ -27,7 +27,7 @@ export function ReserveGauge({ s }: { s: StateJson }) {
         <AmountUsdc value={liquid} /> <span className="text-lg font-normal text-slate-400">liquid</span>
       </p>
       <p className="mt-1 text-slate-300">
-        of <AmountUsdc value={required} className="font-medium text-white" /> required
+        of <AmountUsdc value={required} rounding="ceil" className="font-medium text-white" /> required
       </p>
 
       <div
@@ -37,7 +37,7 @@ export function ReserveGauge({ s }: { s: StateJson }) {
         aria-valuemin={0}
         aria-valuemax={Number(max) / 1e7}
         aria-valuenow={Number(liquid) / 1e7}
-        aria-valuetext={`${formatUsdc(liquid)} liquid of ${formatUsdc(required)} required`}
+        aria-valuetext={`${formatUsdc(liquid)} liquid of ${formatUsdc(required, { rounding: "ceil" })} required`}
       >
         <div
           className={`h-full rounded-full ${met ? "bg-ladder-liquid" : "bg-ladder-short"}`}

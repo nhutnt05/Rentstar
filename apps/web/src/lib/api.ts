@@ -30,7 +30,15 @@ export interface ObligationJson {
   count: number;
   paid_count: number;
   indexation_bps: number;
+  created_at: Big;
+  memo: string;
   status: string;
+}
+
+export interface PriceJson {
+  price: Big;
+  decimals: number;
+  timestamp: Big;
 }
 
 export interface StateJson {
@@ -39,7 +47,10 @@ export interface StateJson {
   demoMode: boolean;
   /** Vault clock (includes the demo time offset), unix seconds. */
   now: Big;
+  contracts: { vault: string; priceAdapter: string; mockOracle: string; mockYield: string; usdc: string };
   owner: string;
+  /** Owner's wallet USDC balance; null if unreadable. */
+  ownerUsdc: Big | null;
   agent: string | null;
   breaker: boolean;
   policy: {
@@ -47,6 +58,7 @@ export interface StateJson {
     haircutBps: number;
     buffer: Big;
     maxDeployBps: number;
+    minHaircutBps: number;
     payLeadSecs: Big;
     yieldEnabled: boolean;
   };
@@ -58,6 +70,8 @@ export interface StateJson {
   requiredError: string | null;
   requiredEngine: Big;
   stalePrices: string[];
+  /** Prices of currencies with active obligations (checked, or unchecked if stale). */
+  prices: Record<string, PriceJson>;
   obligations: ObligationJson[];
   ladder: LadderRowJson[];
   runway: { days: number; firstShortDue?: Big };

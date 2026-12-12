@@ -2,7 +2,7 @@
 import { connection, type NextRequest } from "next/server";
 import { investable, ladder, requiredReserve, runway } from "@rentstar/engine";
 import { errorResponse, json } from "@/server/json";
-import { deployments, readVault, resolveVault } from "@/server/vault";
+import { deployments, readVault, resolveVault, tokenBalance } from "@/server/vault";
 
 const LADDER_DAYS = 400; // next 6–12 occurrences of a monthly rent
 
@@ -10,9 +10,10 @@ export async function GET(request: NextRequest) {
   await connection(); // request-time only: never prerender (reads the chain)
   try {
     const vault = resolveVault(request.nextUrl.searchParams.get("vault"));
+    const d = deployments();
     const s = await readVault(vault);
     const st = s.state;
-    const d = deployments();
+    const ownerUsdc = await tokenBalance(s.config.usdc, s.config.owner).catch(() => null);
     return json({
       network: "testnet",
       vault,
@@ -20,6 +21,8 @@ export async function GET(request: NextRequest) {
       demoMode: s.config.demo_mode,
       now: st.now,
       owner: s.config.owner,
+      /** Owner's wallet USDC (deposit max); null if unreadable. */
+      ownerUsdc,
       agent: s.config.agent ?? null,
       breaker: s.breaker,
       adapters: s.adapters,

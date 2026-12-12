@@ -1,10 +1,12 @@
 "use client";
 // /app dashboard (docs/04 §/app): runway, reserve gauge, cash ladder, FX — all from /api/state and
 // /api/oracle (chain views + engine). Data loads only once a wallet is connected.
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
+import { Banner, NotConnected, PageShell } from "@/components/AppChrome";
 import { AddressLink } from "@/components/TxLink";
 import { useApi, type OracleRowJson, type StateJson } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
+import { useReadOnlyParam } from "@/lib/readonly";
 import { useWallet } from "@/lib/wallet";
 import { SkeletonBlock, SkeletonCard } from "./Card";
 import { FxCard } from "./FxCard";
@@ -12,34 +14,29 @@ import { LadderTimeline } from "./LadderTimeline";
 import { ReserveGauge } from "./ReserveGauge";
 import { RunwayCard } from "./RunwayCard";
 
-const noSubscribe = () => () => {};
-
 export function Dashboard() {
   const w = useWallet();
   // Read-only preview without a wallet (judges without Freighter): button below or /app?readonly.
   const [previewClicked, setReadOnly] = useState(false);
-  const readOnlyParam = useSyncExternalStore(
-    noSubscribe,
-    () => new URLSearchParams(window.location.search).has("readonly"),
-    () => false,
-  );
+  const readOnlyParam = useReadOnlyParam();
   const readOnly = previewClicked || readOnlyParam;
   const connected = Boolean(w.address) || readOnly;
   const state = useApi<StateJson>("/api/state", { enabled: connected });
   const oracle = useApi<{ rows: OracleRowJson[] }>("/api/oracle", { enabled: connected, refreshMs: 60_000 });
 
-  if (!w.ready && !readOnly) return <Shell><Skeletons /></Shell>;
+  if (!w.ready && !readOnly) return <PageShell title="Dashboard"><Skeletons /></PageShell>;
   if (!connected) {
     return (
-      <Shell>
+      <PageShell title="Dashboard">
         <NotConnected onConnect={() => void w.connect()} onPreview={() => setReadOnly(true)} />
-      </Shell>
+      </PageShell>
     );
   }
 
   const s = state.data;
   return (
-    <Shell
+    <PageShell
+      title="Dashboard"
       header={
         s ? (
           <VaultHeader s={s} updatedAt={state.updatedAt} loading={state.loading || oracle.loading} onRefresh={() => {
@@ -94,19 +91,7 @@ export function Dashboard() {
       ) : state.error ? null : (
         <Skeletons />
       )}
-    </Shell>
-  );
-}
-
-function Shell({ header, children }: { header?: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <main className="mx-auto w-full max-w-6xl flex-1 px-6 py-8">
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-        <h1 className="text-2xl font-semibold text-white">Dashboard</h1>
-        {header}
-      </div>
-      <div className="space-y-4">{children}</div>
-    </main>
+    </PageShell>
   );
 }
 
@@ -147,39 +132,3 @@ function Skeletons() {
   );
 }
 
-function NotConnected({ onConnect, onPreview }: { onConnect: () => void; onPreview: () => void }) {
-  return (
-    <section className="rounded-2xl border border-navy-800 bg-navy-900 p-10 text-center">
-      <p className="text-4xl" aria-hidden>⭐</p>
-      <h2 className="mt-3 text-xl font-semibold text-white">Connect your wallet to see your vault</h2>
-      <p className="mx-auto mt-2 max-w-md text-slate-300">
-        Rentstar reads your rent reserve, upcoming payments and FX rates from Stellar testnet. Use Freighter set to
-        Testnet.
-      </p>
-      <button
-        onClick={onConnect}
-        className="mt-6 rounded-full bg-gold-400 px-5 py-2.5 font-semibold text-navy-950 hover:bg-gold-300"
-      >
-        Connect wallet
-      </button>
-      <p className="mt-4">
-        <button onClick={onPreview} className="text-sm text-gold-300 underline-offset-2 hover:underline">
-          No wallet? View the demo vault read-only
-        </button>
-      </p>
-    </section>
-  );
-}
-
-function Banner({ tone, children }: { tone: "red" | "amber" | "slate"; children: React.ReactNode }) {
-  const cls = {
-    red: "bg-short/10 text-red-200 border-short/30",
-    amber: "bg-risk/10 text-amber-200 border-risk/30",
-    slate: "bg-navy-800 text-slate-200 border-navy-700",
-  }[tone];
-  return (
-    <div role={tone === "slate" ? "status" : "alert"} className={`rounded-xl border px-4 py-3 text-sm ${cls}`}>
-      {children}
-    </div>
-  );
-}
