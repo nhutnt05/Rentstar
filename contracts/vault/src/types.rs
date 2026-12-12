@@ -99,6 +99,8 @@ pub enum DataKey {
     NextId,
     Active,
     Obligation(u32),
+    /// demo_mode only: extra address allowed to call set_time_offset (Day 7, docs/02 §5.2).
+    DemoOperator,
 }
 
 // ---------- Events (docs/02 §5.6) ----------

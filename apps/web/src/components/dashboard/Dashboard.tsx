@@ -9,10 +9,13 @@ import { formatDateTime } from "@/lib/format";
 import { useReadOnlyParam } from "@/lib/readonly";
 import { useWallet } from "@/lib/wallet";
 import { SkeletonBlock, SkeletonCard } from "./Card";
+import { DemoPanel } from "./DemoPanel";
 import { FxCard } from "./FxCard";
 import { LadderTimeline } from "./LadderTimeline";
 import { ReserveGauge } from "./ReserveGauge";
 import { RunwayCard } from "./RunwayCard";
+import { StressTable } from "./StressTable";
+import type { StressJson } from "./stressStatus";
 
 export function Dashboard() {
   const w = useWallet();
@@ -23,6 +26,14 @@ export function Dashboard() {
   const connected = Boolean(w.address) || readOnly;
   const state = useApi<StateJson>("/api/state", { enabled: connected });
   const oracle = useApi<{ rows: OracleRowJson[] }>("/api/oracle", { enabled: connected, refreshMs: 60_000 });
+  const stress = useApi<StressJson>("/api/stress", { enabled: connected });
+  const demo = useApi<{ enabled: boolean; poolPaused?: boolean }>("/api/demo", { enabled: connected, refreshMs: 0 });
+  const reloadAll = () => {
+    state.reload();
+    oracle.reload();
+    stress.reload();
+    demo.reload();
+  };
 
   if (!w.ready && !readOnly) return <PageShell title="Dashboard"><Skeletons /></PageShell>;
   if (!connected) {
@@ -39,10 +50,7 @@ export function Dashboard() {
       title="Dashboard"
       header={
         s ? (
-          <VaultHeader s={s} updatedAt={state.updatedAt} loading={state.loading || oracle.loading} onRefresh={() => {
-            state.reload();
-            oracle.reload();
-          }} />
+          <VaultHeader s={s} updatedAt={state.updatedAt} loading={state.loading || oracle.loading} onRefresh={reloadAll} />
         ) : (
           <SkeletonBlock className="h-5 w-72" />
         )
@@ -75,8 +83,22 @@ export function Dashboard() {
         <div className="grid gap-5 lg:grid-cols-2">
           <RunwayCard s={s} />
           <ReserveGauge s={s} />
+          {demo.data?.enabled && (
+            <div className="lg:col-span-2">
+              <DemoPanel poolPaused={demo.data.poolPaused ?? null} onDone={reloadAll} />
+            </div>
+          )}
           <div className="lg:col-span-2">
             <LadderTimeline s={s} />
+          </div>
+          <div className="lg:col-span-2">
+            {stress.data ? (
+              <StressTable stress={stress.data} s={s} />
+            ) : stress.error ? (
+              <Banner tone="amber">Stress test unavailable: {stress.error}</Banner>
+            ) : (
+              <SkeletonCard title="Stress test" lines={4} />
+            )}
           </div>
           <div className="lg:col-span-2">
             {oracle.data ? (

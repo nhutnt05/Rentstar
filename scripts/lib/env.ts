@@ -45,6 +45,9 @@ export const ROLES: Role[] = ["admin", "relayer", "keeper", "agent", "tenant", "
 const cache = new Map<Role, Keypair>();
 
 export function keypair(role: Role): Keypair {
+  // Set by apps/web/next.config.ts: the web server may only sign as these roles.
+  const allowed = process.env.RENTSTAR_ALLOWED_ROLES?.split(",");
+  if (allowed && !allowed.includes(role)) throw new Error(`role "${role}" is not allowed in this process`);
   const hit = cache.get(role);
   if (hit) return hit;
   const fromEnv = process.env[`${role.toUpperCase()}_SECRET`]?.trim();

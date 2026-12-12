@@ -303,6 +303,10 @@ fn breaker(env: &Env) -> bool {
 }
 
 /// THE ladder check. Every function that lowers liquid USDC ends with this.
+fn demo_operator(env: &Env) -> Option<Address> {
+    env.storage().instance().get(&DataKey::DemoOperator)
+}
+
 fn assert_ladder(env: &Env, cfg: &Config) {
     if liquid(env, cfg) < required_reserve(env, cfg) {
         panic_with_error!(env, Error::LadderBreach);
@@ -479,18 +483,45 @@ impl RentstarVault {
         BreakerSet { on: false }.publish(&env);
     }
 
-    /// Owner, demo_mode only, monotonic (equal allowed).
-    pub fn set_time_offset(env: Env, secs: u64) {
+    /// demo_mode only, monotonic (equal allowed). `caller` must be the owner or the demo operator
+    /// (`set_demo_operator`), so a demo server can time-travel without holding the owner's key.
+    pub fn set_time_offset(env: Env, caller: Address, secs: u64) {
+        caller.require_auth();
         let cfg = config(&env);
-        cfg.owner.require_auth();
         if !cfg.demo_mode {
             panic_with_error!(&env, Error::NotDemoMode);
+        }
+        if caller != cfg.owner && Some(caller) != demo_operator(&env) {
+            panic_with_error!(&env, Error::NotAuthorized);
         }
         if secs < time_offset(&env) {
             panic_with_error!(&env, Error::TimeOffsetDecrease);
         }
         env.storage().instance().set(&DataKey::TimeOffset, &secs);
         ttl::bump_instance(&env);
+    }
+
+    /// Owner, demo_mode only. `None` removes the operator. The operator can only move the demo clock.
+    pub fn set_demo_operator(env: Env, operator: Option<Address>) {
+        let cfg = config(&env);
+        cfg.owner.require_auth();
+        if !cfg.demo_mode {
+            panic_with_error!(&env, Error::NotDemoMode);
+        }
+        match operator {
+            Some(op) => env.storage().instance().set(&DataKey::DemoOperator, &op),
+            None => env.storage().instance().remove(&DataKey::DemoOperator),
+        }
+        ttl::bump_instance(&env);
+    }
+
+    pub fn demo_operator(env: Env) -> Option<Address> {
+        demo_operator(&env)
+    }
+
+    /// Demo clock offset in seconds (`now() - ledger.timestamp`); 0 outside demo mode.
+    pub fn time_offset(env: Env) -> u64 {
+        time_offset(&env)
     }
 
     /// Owner and payee must both sign. Active only (Completed -> AlreadyCompleted).

@@ -23,6 +23,7 @@
   },
   "exports": {
     "./relayer": "./relayer.ts",
-    "./deployments": "./lib/deployments.ts"
+    "./deployments": "./lib/deployments.ts",
+    "./demo": "./demo.ts"
   }
 }

@@ -134,8 +134,8 @@ async function main(): Promise<void> {
     const { state, config } = await readState(vault);
     const o = state.obligations[0]!;
     const offset = o.firstDue - config.pay_lead_secs - state.now + 60n; // inside the pay window
-    const { hash } = await send(vault, "set_time_offset", { secs: offset }, "tenant");
-    await send(mockYield, "set_time_offset", { secs: offset }, "admin");
+    const { hash } = await send(vault, "set_time_offset", { caller: address("keeper"), secs: offset }, "keeper"); // demo operator
+    await send(mockYield, "set_time_offset", { secs: offset }, "relayer"); // pool admin
     return { tx: hash, value: o.firstDue, info: `+${fmtDays(offset)} days, now = due − 3d + 60s` };
   }))!;
 

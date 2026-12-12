@@ -64,10 +64,15 @@ export async function deployAll(): Promise<Deployments> {
   );
 
   // 6. Mock yield pool (own time offset, 02 §6), APY 8%; allow-list it in the vault.
-  // The 5 USDC interest seed is sent by seed.ts (needs admin USDC).
+  // Pool admin = relayer, like the mock oracle: one demo key controls both mocks, so the web
+  // server's demo routes never need the admin key (Day 7 decision). The 5 USDC interest seed is
+  // sent by seed.ts (needs admin USDC).
   const mockYield = deployWasm("mock_yield");
-  await send(mockYield, "init", { admin: address("admin"), usdc, apy_bps: 800 }, "admin");
+  await send(mockYield, "init", { admin: address("relayer"), usdc, apy_bps: 800 }, "relayer");
   await send(vault, "add_adapter", { adapter: mockYield }, "tenant");
+  // Demo operator = keeper: may move the vault's demo clock only (set_time_offset), so the
+  // server's /api/demo/time never needs the owner's (tenant) key.
+  await send(vault, "set_demo_operator", { operator: address("keeper") }, "tenant");
 
   // 7. Write IDs.
   const d: Deployments = {

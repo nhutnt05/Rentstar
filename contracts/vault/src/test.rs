@@ -390,7 +390,7 @@ fn reserve_two_obligations_overlapping_recurrences() {
 fn reserve_includes_overdue_occurrences() {
     let t = setup();
     add(&t, 45_000, NOW + DAY, 30 * DAY, 6);
-    t.vault.set_time_offset(&(40 * DAY)); // now = +40d; window to +75d: dues 1 (overdue), 31 (overdue), 61
+    t.vault.set_time_offset(&t.owner, &(40 * DAY)); // now = +40d; window to +75d: dues 1 (overdue), 31 (overdue), 61
     assert_eq!(t.vault.now(), NOW + 40 * DAY);
     assert_eq!(t.vault.required_reserve(), 3 * 486_000_000);
     let rows = t.vault.ladder(&0); // only overdue / due-now ones
@@ -424,7 +424,7 @@ fn reserve_uses_indexation_per_contract_year() {
         &3113,
         &memo(&t.env),
     );
-    t.vault.set_time_offset(&YEAR); // window: due +1d (overdue, year 0) and +366d (year 1)
+    t.vault.set_time_offset(&t.owner, &YEAR); // window: due +1d (overdue, year 0) and +366d (year 1)
                                     // year 0: 45 USDC; year 1: ceil(45,000 x 1.3113) = 59,009 CLP -> 59.009 USDC
     assert_eq!(t.vault.required_reserve(), 486_000_000 + 637_297_200);
 }
@@ -533,21 +533,59 @@ fn set_agent_replaces_agent() {
 #[test]
 fn time_offset_is_monotonic() {
     let t = setup();
-    t.vault.set_time_offset(&100);
+    t.vault.set_time_offset(&t.owner, &100);
     assert_eq!(t.env.auths()[0].0, t.owner);
     assert_eq!(t.vault.now(), NOW + 100);
     assert_eq!(
-        t.vault.try_set_time_offset(&99),
+        t.vault.try_set_time_offset(&t.owner, &99),
         Err(Ok(e(Error::TimeOffsetDecrease)))
     );
-    t.vault.set_time_offset(&100); // equal is allowed
+    t.vault.set_time_offset(&t.owner, &100); // equal is allowed
 }
 
 #[test]
 fn time_offset_only_in_demo_mode() {
     let (t, _) = setup_with(false);
     assert_eq!(
-        t.vault.try_set_time_offset(&100),
+        t.vault.try_set_time_offset(&t.owner, &100),
+        Err(Ok(e(Error::NotDemoMode)))
+    );
+}
+
+#[test]
+fn demo_operator_can_move_the_clock_only() {
+    let t = setup();
+    let op = Address::generate(&t.env);
+    assert_eq!(t.vault.demo_operator(), None);
+    assert_eq!(
+        t.vault.try_set_time_offset(&op, &100),
+        Err(Ok(e(Error::NotAuthorized)))
+    );
+    t.vault.set_demo_operator(&Some(op.clone()));
+    assert_eq!(t.env.auths()[0].0, t.owner);
+    assert_eq!(t.vault.demo_operator(), Some(op.clone()));
+    t.vault.set_time_offset(&op, &100);
+    assert_eq!(t.env.auths()[0].0, op); // the operator signs, not the owner
+    assert_eq!(t.vault.now(), NOW + 100);
+    assert_eq!(t.vault.time_offset(), 100);
+    assert_eq!(
+        t.vault.try_set_time_offset(&op, &99),
+        Err(Ok(e(Error::TimeOffsetDecrease)))
+    );
+    t.vault.set_demo_operator(&None);
+    assert_eq!(t.vault.demo_operator(), None);
+    assert_eq!(
+        t.vault.try_set_time_offset(&op, &200),
+        Err(Ok(e(Error::NotAuthorized)))
+    );
+}
+
+#[test]
+fn demo_operator_only_in_demo_mode() {
+    let (t, _) = setup_with(false);
+    let op = Address::generate(&t.env);
+    assert_eq!(
+        t.vault.try_set_demo_operator(&Some(op)),
         Err(Ok(e(Error::NotDemoMode)))
     );
 }
@@ -861,7 +899,7 @@ fn six_monthly_payments_with_time_offset() {
     add(&t, 45_000, NOW + 10 * DAY, 30 * DAY, 6);
     for k in 0..6u32 {
         let due = NOW + 10 * DAY + k as u64 * 30 * DAY;
-        t.vault.set_time_offset(&(due - 3 * DAY - NOW)); // exactly pay_lead before due
+        t.vault.set_time_offset(&t.owner, &(due - 3 * DAY - NOW)); // exactly pay_lead before due
         t.vault.pay(&0);
         assert_eq!(
             t.env.events().all().filter_by_contract(&t.vault.address),
@@ -894,9 +932,9 @@ fn pay_before_lead_window_is_not_due() {
     t.vault.deposit(&(100 * USDC));
     add(&t, 45_000, NOW + 10 * DAY, 30 * DAY, 6);
     assert_eq!(t.vault.try_pay(&0), Err(Ok(e(Error::NotDue))));
-    t.vault.set_time_offset(&(7 * DAY - 1));
+    t.vault.set_time_offset(&t.owner, &(7 * DAY - 1));
     assert_eq!(t.vault.try_pay(&0), Err(Ok(e(Error::NotDue))));
-    t.vault.set_time_offset(&(7 * DAY));
+    t.vault.set_time_offset(&t.owner, &(7 * DAY));
     t.vault.pay(&0);
     // next occurrence is 30 days later: not due yet
     assert_eq!(t.vault.try_pay(&0), Err(Ok(e(Error::NotDue))));
@@ -908,7 +946,7 @@ fn pay_uses_ceil_no_haircut_and_current_price() {
     t.vault.deposit(&(100 * USDC));
     add(&t, 45_001, NOW + 10 * DAY, 30 * DAY, 1); // 45.001 USDC
     shock_clp(&t, 1); // price 100_010_000_000 -> 45,001 x 0.00100010 = 45.0055001 -> ceil 450_055_001 stroops
-    t.vault.set_time_offset(&(7 * DAY));
+    t.vault.set_time_offset(&t.owner, &(7 * DAY));
     t.vault.pay(&0);
     assert_eq!(t.token.balance(&t.landlord), 450_055_001);
 }
@@ -928,7 +966,7 @@ fn pay_applies_indexation_per_contract_year() {
         &3113,
         &memo(&t.env),
     );
-    t.vault.set_time_offset(&YEAR); // both occurrences due (k=1 at +366d, within the 3d lead)
+    t.vault.set_time_offset(&t.owner, &YEAR); // both occurrences due (k=1 at +366d, within the 3d lead)
     t.vault.pay(&0); // year 0: 45,000 CLP -> 45 USDC
     assert_eq!(t.token.balance(&t.landlord), 45 * USDC);
     t.vault.pay(&0); // year 1: ceil(45,000 x 1.3113) = 59,009 CLP -> 59.009 USDC, no haircut
@@ -942,7 +980,7 @@ fn pay_recalls_shortfall_from_pool() {
     t.vault
         .deploy_excess(&t.owner, &pool.address, &(180 * USDC - RESERVE_45K)); // liquid 48.6
     shock_clp(&t, 1200); // payment now 50.4 > liquid
-    t.vault.set_time_offset(&(7 * DAY));
+    t.vault.set_time_offset(&t.owner, &(7 * DAY));
     t.vault.pay(&0);
     assert_eq!(t.token.balance(&t.landlord), 504_000_000);
     assert_eq!(t.vault.liquid(), 0);
@@ -956,7 +994,7 @@ fn pay_insufficient_liquidity_when_pool_paused() {
         .deploy_excess(&t.owner, &pool.address, &(180 * USDC - RESERVE_45K));
     shock_clp(&t, 1200);
     pool.pause();
-    t.vault.set_time_offset(&(7 * DAY));
+    t.vault.set_time_offset(&t.owner, &(7 * DAY));
     assert_eq!(
         t.vault.try_pay(&0),
         Err(Ok(e(Error::InsufficientLiquidity)))
@@ -970,7 +1008,7 @@ fn pay_works_with_breaker_on_and_needs_no_auth() {
     t.vault.deposit(&(100 * USDC));
     add(&t, 45_000, NOW + 10 * DAY, 30 * DAY, 6);
     t.vault.trip_breaker(&t.owner);
-    t.vault.set_time_offset(&(10 * DAY));
+    t.vault.set_time_offset(&t.owner, &(10 * DAY));
     t.env.set_auths(&[]); // keeper: no signatures at all
     t.vault.pay(&0);
     assert_eq!(t.token.balance(&t.landlord), 45 * USDC);
@@ -1210,7 +1248,7 @@ fn invariant_300_random_sequences() {
                 }
                 _ => {
                     offset += r.below(20) * DAY;
-                    t.vault.set_time_offset(&offset);
+                    t.vault.set_time_offset(&t.owner, &offset);
                     pool.set_time_offset(&offset);
                     true
                 }

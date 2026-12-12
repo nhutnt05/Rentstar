@@ -13,6 +13,15 @@ interface ObligationView {
 
 const statusTag = (s: ObligationView["status"]): string => (typeof s === "string" ? s : s.tag);
 
+/** Pool admin call: relayer since Day 7; pools deployed earlier have the admin key as admin. */
+async function poolAdmin(pool: string, fn: "unpause" | "sweep"): Promise<unknown> {
+  try {
+    return await send(pool, fn, {}, "relayer");
+  } catch {
+    return send(pool, fn, {}, "admin");
+  }
+}
+
 async function step(label: string, fn: () => Promise<unknown>): Promise<void> {
   try {
     await fn();
@@ -37,7 +46,7 @@ export async function recycleAll(): Promise<bigint> {
 
     // 1. Unpause the old pool so the vault can recall.
     await step("pool unpause", async () => {
-      if (await view<boolean>(mockYield, "is_paused")) await send(mockYield, "unpause", {}, "admin");
+      if (await view<boolean>(mockYield, "is_paused")) await poolAdmin(mockYield, "unpause");
     });
 
     // 2. Old vault: recall all, cancel our obligations, withdraw everything.
@@ -62,7 +71,7 @@ export async function recycleAll(): Promise<bigint> {
     });
 
     // 3. Old pool: sweep the unused interest seed to admin (mock-only, 02 §6).
-    await step("pool sweep", () => send<bigint>(mockYield, "sweep", {}, "admin"));
+    await step("pool sweep", () => poolAdmin(mockYield, "sweep"));
   }
 
   // 4. Every non-admin identity sends its whole USDC balance to admin (XLM stays for fees).
