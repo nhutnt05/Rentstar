@@ -1,11 +1,13 @@
 // POST /api/proposals/:id/approve?vault=  body {message, signature}
-// The vault owner signs an approval message (SEP-53) in the wallet; the server checks it, rebuilds the
-// proposals from the live vault, and submits agent_execute with the AGENT key (docs/03 §4 step 5, §5).
+// The vault owner signs an approval message (SEP-53) in the wallet; the server checks it, takes the
+// proposal it showed (store, else a rebuild with the same id), re-checks the engine prediction on the
+// live vault, and submits agent_execute with the AGENT key (docs/03 §4 step 5, §5).
 // A proposal the vault rejects is still put on chain as a failed tx (scripts/agent.ts) for the explorer.
 import { connection, type NextRequest } from "next/server";
 import { agentExecute, logAgent } from "@rentstar/scripts/agent";
 import { checkApproval } from "@/lib/agent/approval";
-import { agentInputs, toContractParams } from "@/server/agent";
+import { predictRevert } from "@/lib/agent/proposals";
+import { agentInputs, rememberProposals, storedProposal, toContractParams } from "@/server/agent";
 import { json, errorResponse } from "@/server/json";
 import { BadRequest, resolveVault } from "@/server/vault";
 
@@ -30,14 +32,19 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const { message, signature } = body;
 
     const run = queue.then(async () => {
-      const { snap, proposals } = await agentInputs(vault);
+      const { snap, ctx, proposals } = await agentInputs(vault);
       const owner = snap.config.owner;
       const refused = checkApproval(message, signature, { vault, proposal: id, owner }, Date.now());
       if (refused) return json({ error: refused }, { status: 403 });
       if (used.has(signature)) return json({ error: "this approval was already used: sign again" }, { status: 409 });
-      const proposal = proposals.find((p) => p.id === id);
-      if (!proposal) return json({ error: "the vault changed since this proposal was made: refresh and review again" }, { status: 409 });
+      rememberProposals(vault, proposals);
+      const proposal = storedProposal(vault, id);
+      const stale = { error: "the vault changed since this proposal was made: refresh and review again" };
+      if (!proposal) return json(stale, { status: 409 });
       if (proposal.noop) return json({ error: "nothing to execute" }, { status: 400 });
+      // Execute what the owner saw only if the engine still predicts the same outcome on the live vault.
+      const now = predictRevert(ctx, proposal.params);
+      if (now !== proposal.revertReason) return json({ ...stale, engineNow: now, engineThen: proposal.revertReason }, { status: 409 });
       used.add(signature);
 
       const p = toContractParams(proposal.params);

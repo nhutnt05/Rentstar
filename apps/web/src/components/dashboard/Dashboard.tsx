@@ -34,7 +34,10 @@ export function Dashboard() {
   const stress = useApi<StressJson>("/api/stress", { enabled: connected });
   const demo = useApi<{ enabled: boolean; poolPaused?: boolean }>("/api/demo", { enabled: connected, refreshMs: 0 });
   const activity = useApi<ActivityJson>("/api/activity", { enabled: connected, refreshMs: 60_000 });
+  // Bumped after every action so the agent panel rebuilds its proposals from the new state.
+  const [version, setVersion] = useState(0);
   const reloadAll = () => {
+    setVersion((v) => v + 1);
     state.reload();
     activity.reload();
     oracle.reload();
@@ -129,7 +132,7 @@ export function Dashboard() {
             )}
           </div>
           <div className="lg:col-span-2">
-            <ProposalPanel readOnly={!w.address} onExecuted={reloadAll} />
+            <ProposalPanel readOnly={!w.address} version={version} onExecuted={reloadAll} />
           </div>
           <div className="lg:col-span-2">
             {oracle.data ? (

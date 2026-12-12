@@ -37,15 +37,22 @@ type ApproveResult =
   | { status: "success"; hash: string }
   | { status: "reverted"; code: number | null; errorName: string | null; error: string; hash: string | null; onChain: boolean; note?: string };
 
-type Step = { s: "idle" } | { s: "signing" } | { s: "submitting" } | { s: "done"; r: ApproveResult } | { s: "error"; msg: string } | { s: "rejected" };
+type Step = { s: "idle" } | { s: "signing" } | { s: "submitting" } | { s: "error"; msg: string } | { s: "rejected" };
+type Kind = ProposalJson["kind"];
 
 const DAY = 86_400n;
 const LANG_LABEL: Record<Lang, string> = { en: "EN", es: "ES", tr: "TR" };
 const KIND_LABEL = { safe: "Safe", conservative: "Conservative", greedy: "Greedy · demo" } as const;
 
-export function ProposalPanel({ readOnly, onExecuted }: { readOnly: boolean; onExecuted: () => void }) {
+/**
+ * `version` changes after every dashboard action (deposit, demo control, approval): the proposals are
+ * rebuilt from the new vault state (and re-explained). Results are kept per kind, so the outcome of
+ * an approval stays on screen when the refreshed proposal gets a new id.
+ */
+export function ProposalPanel({ readOnly, version, onExecuted }: { readOnly: boolean; version: number; onExecuted: () => void }) {
   const [lang, setLang] = useState<Lang>("en");
-  const q = useApi<ProposalsJson>(`/api/proposals?lang=${lang}`, { refreshMs: 0 });
+  const [results, setResults] = useState<Partial<Record<Kind, ApproveResult>>>({});
+  const q = useApi<ProposalsJson>(`/api/proposals?lang=${lang}&v=${version}`, { refreshMs: 0 });
   const data = q.data;
 
   const aside = (
@@ -77,7 +84,19 @@ export function ProposalPanel({ readOnly, onExecuted }: { readOnly: boolean; onE
       {q.error && <Banner tone="amber">Could not refresh: {q.error}. Showing the last proposals.</Banner>}
       <div className="grid gap-4 lg:grid-cols-3">
         {data.proposals.map((p) => (
-          <ProposalCard key={p.id} p={p} vault={data.vault} owner={data.owner} agentSet={data.agent !== null} readOnly={readOnly} onExecuted={onExecuted} />
+          <ProposalCard
+            key={p.id}
+            p={p}
+            vault={data.vault}
+            owner={data.owner}
+            agentSet={data.agent !== null}
+            readOnly={readOnly}
+            result={results[p.kind] ?? null}
+            onResult={(r) => {
+              setResults((x) => ({ ...x, [p.kind]: r }));
+              onExecuted();
+            }}
+          />
         ))}
       </div>
     </Card>
@@ -85,8 +104,11 @@ export function ProposalPanel({ readOnly, onExecuted }: { readOnly: boolean; onE
 }
 
 function ProposalCard({
-  p, vault, owner, agentSet, readOnly, onExecuted,
-}: { p: ProposalJson; vault: string; owner: string; agentSet: boolean; readOnly: boolean; onExecuted: () => void }) {
+  p, vault, owner, agentSet, readOnly, result, onResult,
+}: {
+  p: ProposalJson; vault: string; owner: string; agentSet: boolean; readOnly: boolean;
+  result: ApproveResult | null; onResult: (r: ApproveResult) => void;
+}) {
   const w = useWallet();
   const [step, setStep] = useState<Step>({ s: "idle" });
   const isOwner = w.address !== null && w.address === owner;
@@ -107,8 +129,8 @@ function ProposalCard({
       });
       const body = (await res.json()) as ApproveResult & { error?: string };
       if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
-      setStep({ s: "done", r: body });
-      onExecuted();
+      setStep({ s: "idle" });
+      onResult(body);
     } catch (err) {
       const msg = (err as { message?: string })?.message ?? String(err);
       setStep({ s: "error", msg: /reject|declin|denied|cancel/i.test(msg) ? "Signature request was rejected in the wallet." : msg });
@@ -164,10 +186,12 @@ function ProposalCard({
       </p>
 
       <div className="mt-auto pt-3">
-        {step.s === "done" ? (
-          <Outcome r={step.r} />
-        ) : (
-          <>
+        {result && (
+          <div className="mb-3">
+            <Outcome r={result} />
+          </div>
+        )}
+        <>
             {step.s === "error" && <p className="mb-2 text-xs text-amber-200">⚠ {step.msg}</p>}
             <div className="flex gap-2">
               <button
@@ -187,8 +211,7 @@ function ProposalCard({
             </div>
             {!isOwner && <p className="mt-2 text-xs text-slate-500">Only the vault owner&apos;s wallet can approve.</p>}
             {!agentSet && <p className="mt-2 text-xs text-slate-500">No agent is set on this vault.</p>}
-          </>
-        )}
+        </>
       </div>
     </article>
   );

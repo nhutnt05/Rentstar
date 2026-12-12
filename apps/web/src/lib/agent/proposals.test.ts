@@ -50,10 +50,10 @@ describe("buildProposals (demo seed: 180 USDC liquid, 45,000 CLP monthly)", () =
     expect(cons!.after.liquid > cons!.after.required).toBe(true);
   });
 
-  it("greedy: floors + exposure to 90% of total → engine predicts LadderBreach", () => {
-    expect(greedy!.params).toEqual(params({ horizonSecs: 30n * DAY, haircutBps: 500, deployAdapter: POOL, deployAmount: 1_620_000_000n }));
+  it("greedy: floors + exposure to 90% of total − 1 USDC → engine predicts LadderBreach", () => {
+    expect(greedy!.params).toEqual(params({ horizonSecs: 30n * DAY, haircutBps: 500, deployAdapter: POOL, deployAmount: 161n * U }));
     expect([greedy!.expectedRevert, greedy!.revertReason]).toEqual([true, "LadderBreach"]);
-    expect(greedy!.after.liquid).toBe(18n * U);
+    expect(greedy!.after.liquid).toBe(19n * U);
   });
 
   it("ids follow the params only: stable across ledgers, new when the params change", () => {
@@ -91,6 +91,16 @@ describe("buildProposals edge cases", () => {
     const [safe, , greedy] = buildProposals(ctx({ policy: { horizonSecs: 35n * DAY, haircutBps: 1200, buffer: 0n, maxDeployBps: 9000, minHaircutBps: 500 } }, { adapters: [] }));
     expect(safe!.noop).toBe(true);
     expect(greedy!.params.deployAdapter).toBeNull();
+  });
+});
+
+describe("greedy with funds already in yield (interest accrues every ledger)", () => {
+  it("stays LadderBreach, not ExposureLimit, after the pool balance grows", () => {
+    const c = ctx({ liquid: 54n * U, deployed: 126n * U });
+    const g = buildProposal(c, "greedy");
+    const grown = { ...c, state: { ...c.state, deployed: c.state.deployed + 5_000n } }; // interest since the proposal
+    expect(g.revertReason).toBe("LadderBreach");
+    expect(predictRevert(grown, g.params)).toBe("LadderBreach");
   });
 });
 
@@ -139,7 +149,7 @@ describe("template explanations", () => {
     const t = templateExplanation(explainInput(c.state, 1200, greedy), "en");
     expect(t.title).toMatch(/blocked/);
     expect(t.explanation).toContain("LadderBreach");
-    expect(t.explanation).toContain("18.00 USDC");
+    expect(t.explanation).toContain("19.00 USDC");
   });
 
   it("input carries formatted engine numbers only", () => {

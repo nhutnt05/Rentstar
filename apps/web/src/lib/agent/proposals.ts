@@ -76,6 +76,13 @@ export interface Proposal {
 
 const pct = (x: bigint, bps: number) => (x * BigInt(bps)) / BPS;
 
+/**
+ * Greedy stops 1 USDC below the exposure cap: pool interest accrues every ledger, so a deploy sized to
+ * exactly max_deploy_bps of total would fail ExposureLimit (checked first) seconds later instead of
+ * the ladder check the demo is about (found in the Day 8 rehearsal).
+ */
+export const GREEDY_MARGIN = 10_000_000n;
+
 function outcome(st: State): Outcome {
   return { liquid: st.liquid, deployed: st.deployed, required: requiredReserve(st), runwayDays: runway(st).days };
 }
@@ -136,9 +143,9 @@ function params(ctx: AgentContext, kind: ProposalKind): AgentParams {
   const adapter = ctx.adapters[0] ?? null;
   const none = { deployAdapter: null, deployAmount: 0n, recallAdapter: null, recallAmount: 0n };
   if (kind === "greedy") {
-    // Floors everywhere and exposure up to max_deploy_bps of total assets (scripts/e2e.ts greedy).
+    // Floors everywhere and exposure up to max_deploy_bps of total assets − GREEDY_MARGIN.
     const total = st.liquid + st.deployed;
-    const amount = pct(total, st.policy.maxDeployBps) - st.deployed;
+    const amount = pct(total, st.policy.maxDeployBps) - st.deployed - GREEDY_MARGIN;
     return {
       horizonSecs: ctx.minHorizonSecs,
       haircutBps: ctx.minHaircutBps,

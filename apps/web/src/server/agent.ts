@@ -33,3 +33,26 @@ export const toContractParams = (p: AgentParams): AgentParamsArg => ({
   recall_adapter: p.recallAdapter ?? undefined,
   recall_amount: p.recallAmount,
 });
+
+// ---------- proposal store (docs/03 §4 step 5: "API stores proposal") ----------
+// The owner approves what they saw: GET /api/proposals stores each proposal; approve executes the
+// stored params. Rebuilding instead does not work once funds are in yield: interest changes the
+// numbers every ledger (Day 8 rehearsal). In-process, 15 minutes; a restart means "refresh".
+const STORE_TTL_MS = 15 * 60_000;
+const STORE_MAX = 300;
+const store = new Map<string, { vault: string; proposal: Proposal; at: number }>();
+
+export function rememberProposals(vault: string, proposals: Proposal[]): void {
+  const at = Date.now();
+  for (const p of proposals) {
+    store.delete(`${vault}|${p.id}`);
+    store.set(`${vault}|${p.id}`, { vault, proposal: p, at });
+  }
+  while (store.size > STORE_MAX) store.delete(store.keys().next().value!);
+}
+
+export function storedProposal(vault: string, id: string): Proposal | null {
+  const hit = store.get(`${vault}|${id}`);
+  if (!hit || Date.now() - hit.at > STORE_TTL_MS) return null;
+  return hit.proposal;
+}
