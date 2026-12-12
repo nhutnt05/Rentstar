@@ -56,10 +56,11 @@ describe("buildProposals (demo seed: 180 USDC liquid, 45,000 CLP monthly)", () =
     expect(greedy!.after.liquid).toBe(18n * U);
   });
 
-  it("ids are deterministic and differ per kind and per state", () => {
+  it("ids follow the params only: stable across ledgers, new when the params change", () => {
     expect(buildProposals(ctx()).map((p) => p.id)).toEqual([safe!.id, cons!.id, greedy!.id]);
     expect(new Set([safe!.id, cons!.id, greedy!.id]).size).toBe(3);
-    expect(buildProposal(ctx({ liquid: 181n * U }), "safe").id).not.toBe(safe!.id);
+    expect(buildProposal(ctx({ now: NOW + 5n }), "safe").id).toBe(safe!.id); // next ledger, same params
+    expect(buildProposal(ctx({ liquid: 181n * U }), "safe").id).not.toBe(safe!.id); // deploy amount changes
     expect(safe!.id).toMatch(/^safe-[0-9a-f]{8}$/);
   });
 });

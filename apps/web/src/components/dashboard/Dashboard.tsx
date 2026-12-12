@@ -16,6 +16,7 @@ import { paidRows, topUpNeeded } from "./derive";
 import { DemoPanel } from "./DemoPanel";
 import { FxCard } from "./FxCard";
 import { LadderTimeline } from "./LadderTimeline";
+import { ProposalPanel } from "./ProposalPanel";
 import { ReserveGauge } from "./ReserveGauge";
 import { RunwayCard } from "./RunwayCard";
 import { StressTable } from "./StressTable";
@@ -126,6 +127,9 @@ export function Dashboard() {
             ) : (
               <SkeletonCard title="Stress test" lines={4} />
             )}
+          </div>
+          <div className="lg:col-span-2">
+            <ProposalPanel readOnly={!w.address} onExecuted={reloadAll} />
           </div>
           <div className="lg:col-span-2">
             {oracle.data ? (

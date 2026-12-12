@@ -3,7 +3,7 @@
 // see src/server/json.ts) and a small polling fetch hook. No data library: one hook is enough.
 import { useCallback, useEffect, useRef, useState } from "react";
 
-type Big = string; // bigint as decimal string
+export type Big = string; // bigint as decimal string
 
 /** "paid" exists only in the UI (rows built from Paid events); the engine ladder never returns it. */
 export type CoveredBy = "liquid" | "deployed" | "short" | "paid";

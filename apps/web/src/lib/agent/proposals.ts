@@ -58,7 +58,10 @@ export interface Outcome {
 }
 
 export interface Proposal {
-  /** Deterministic: kind + hash of the vault state and params. Approve (P2) rebuilds and compares. */
+  /**
+   * kind + hash of the params: what the owner approves. Not the vault clock (it moves every ledger);
+   * approve rebuilds the proposals from the live state and executes only if the same params come out.
+   */
   id: string;
   kind: ProposalKind;
   params: AgentParams;
@@ -177,9 +180,8 @@ export function buildProposal(ctx: AgentContext, kind: ProposalKind): Proposal {
   const revertReason = predictRevert(ctx, p);
   const noop =
     p.horizonSecs === st.policy.horizonSecs && p.haircutBps === st.policy.haircutBps && !p.deployAdapter && !p.recallAdapter;
-  const snapshot = { now: st.now, liquid: st.liquid, deployed: st.deployed, policy: st.policy, p };
   return {
-    id: `${kind}-${fnv1a(JSON.stringify(snapshot, big))}`,
+    id: `${kind}-${fnv1a(JSON.stringify(p, big))}`,
     kind,
     params: p,
     before: outcome(st),

@@ -24,6 +24,7 @@
   "exports": {
     "./relayer": "./relayer.ts",
     "./deployments": "./lib/deployments.ts",
-    "./demo": "./demo.ts"
+    "./demo": "./demo.ts",
+    "./agent": "./agent.ts"
   }
 }

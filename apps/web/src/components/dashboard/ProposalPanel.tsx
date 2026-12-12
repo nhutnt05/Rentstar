@@ -1,0 +1,221 @@
+"use client";
+// Agent panel (docs/04 §/app item 7): proposals safe / conservative / greedy from GET /api/proposals,
+// each with its explanation; Approve = the owner signs an approval message (SEP-53) in the wallet and
+// the server submits agent_execute with the agent key; Reject = hidden locally, nothing is sent.
+// Greedy → the vault reverts it: red banner "Blocked by contract ✋" + error + failed tx on the explorer.
+import { useState } from "react";
+import { Banner } from "@/components/AppChrome";
+import { TxLink } from "@/components/TxLink";
+import { useApi, type Big } from "@/lib/api";
+import { approvalMessage } from "@/lib/agent/approval";
+import type { Lang } from "@/lib/agent/explain";
+import { formatBps, formatUsdc } from "@/lib/format";
+import { useWallet } from "@/lib/wallet";
+import { Card, SkeletonCard } from "./Card";
+
+interface ProposalJson {
+  id: string;
+  kind: "safe" | "conservative" | "greedy";
+  params: { horizonSecs: Big; haircutBps: number; deployAdapter: string | null; deployAmount: Big; recallAdapter: string | null; recallAmount: Big };
+  before: { liquid: Big; deployed: Big; required: Big; runwayDays: number };
+  after: { liquid: Big; deployed: Big; required: Big; runwayDays: number };
+  expectedRevert: boolean;
+  revertReason: string | null;
+  noop: boolean;
+  explanation: { title: string; explanation: string; risks: string[]; source: "llm" | "template"; model?: string; note?: string };
+}
+
+interface ProposalsJson {
+  vault: string;
+  owner: string;
+  agent: string | null;
+  llm: { provider: string; model: string | null; enabled: boolean };
+  proposals: ProposalJson[];
+}
+
+type ApproveResult =
+  | { status: "success"; hash: string }
+  | { status: "reverted"; code: number | null; errorName: string | null; error: string; hash: string | null; onChain: boolean; note?: string };
+
+type Step = { s: "idle" } | { s: "signing" } | { s: "submitting" } | { s: "done"; r: ApproveResult } | { s: "error"; msg: string } | { s: "rejected" };
+
+const DAY = 86_400n;
+const LANG_LABEL: Record<Lang, string> = { en: "EN", es: "ES", tr: "TR" };
+const KIND_LABEL = { safe: "Safe", conservative: "Conservative", greedy: "Greedy · demo" } as const;
+
+export function ProposalPanel({ readOnly, onExecuted }: { readOnly: boolean; onExecuted: () => void }) {
+  const [lang, setLang] = useState<Lang>("en");
+  const q = useApi<ProposalsJson>(`/api/proposals?lang=${lang}`, { refreshMs: 0 });
+  const data = q.data;
+
+  const aside = (
+    <div className="flex items-center gap-2 text-xs">
+      {(Object.keys(LANG_LABEL) as Lang[]).map((l) => (
+        <button
+          key={l}
+          onClick={() => setLang(l)}
+          aria-pressed={lang === l}
+          className={`rounded px-1.5 py-0.5 ${lang === l ? "bg-navy-700 text-white" : "text-slate-400 hover:text-slate-200"}`}
+        >
+          {LANG_LABEL[l]}
+        </button>
+      ))}
+      <button onClick={q.reload} disabled={q.loading} className="ml-1 text-gold-300 hover:text-gold-400 disabled:opacity-50">
+        {q.loading ? "Thinking…" : "Refresh"}
+      </button>
+    </div>
+  );
+
+  if (!data) {
+    return q.error ? <Banner tone="amber">Agent proposals unavailable: {q.error}</Banner> : <SkeletonCard title="Agent proposals" lines={5} />;
+  }
+  return (
+    <Card title="Agent proposals" aside={aside}>
+      <p className="mb-4 text-sm text-slate-300">
+        Numbers come from the engine; the text is {data.llm.enabled ? <>written by an AI ({data.llm.model}) and checked: any number not in the engine&apos;s data falls back to template text</> : "template text (no LLM configured)"}. The agent can only propose. <b className="text-white">The contract decides.</b>
+      </p>
+      {q.error && <Banner tone="amber">Could not refresh: {q.error}. Showing the last proposals.</Banner>}
+      <div className="grid gap-4 lg:grid-cols-3">
+        {data.proposals.map((p) => (
+          <ProposalCard key={p.id} p={p} vault={data.vault} owner={data.owner} agentSet={data.agent !== null} readOnly={readOnly} onExecuted={onExecuted} />
+        ))}
+      </div>
+    </Card>
+  );
+}
+
+function ProposalCard({
+  p, vault, owner, agentSet, readOnly, onExecuted,
+}: { p: ProposalJson; vault: string; owner: string; agentSet: boolean; readOnly: boolean; onExecuted: () => void }) {
+  const w = useWallet();
+  const [step, setStep] = useState<Step>({ s: "idle" });
+  const isOwner = w.address !== null && w.address === owner;
+  const busy = step.s === "signing" || step.s === "submitting";
+  const e = p.explanation;
+
+  const approve = async () => {
+    if (!w.kit || !w.address) return;
+    try {
+      setStep({ s: "signing" });
+      const message = approvalMessage({ vault, proposal: p.id, owner: w.address, issued: new Date().toISOString() });
+      const { signedMessage } = await w.kit.signMessage(message, { address: w.address, networkPassphrase: w.networkPassphrase ?? undefined });
+      setStep({ s: "submitting" });
+      const res = await fetch(`/api/proposals/${encodeURIComponent(p.id)}/approve`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ message, signature: signedMessage }),
+      });
+      const body = (await res.json()) as ApproveResult & { error?: string };
+      if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+      setStep({ s: "done", r: body });
+      onExecuted();
+    } catch (err) {
+      const msg = (err as { message?: string })?.message ?? String(err);
+      setStep({ s: "error", msg: /reject|declin|denied|cancel/i.test(msg) ? "Signature request was rejected in the wallet." : msg });
+    }
+  };
+
+  if (step.s === "rejected") {
+    return (
+      <div className="rounded-xl border border-navy-800 p-4 text-sm text-slate-400">
+        {KIND_LABEL[p.kind]}: rejected, nothing sent.{" "}
+        <button className="text-gold-300 hover:text-gold-400" onClick={() => setStep({ s: "idle" })}>Undo</button>
+      </div>
+    );
+  }
+
+  const deploy = p.params.deployAdapter ? BigInt(p.params.deployAmount) : 0n;
+  const recall = p.params.recallAdapter ? BigInt(p.params.recallAmount) : 0n;
+  return (
+    <article className={`flex flex-col rounded-xl border p-4 ${p.expectedRevert ? "border-short/40" : "border-navy-700"} bg-navy-950/40`}>
+      <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
+        <span className="rounded bg-navy-700 px-1.5 py-0.5 font-semibold text-slate-100">{KIND_LABEL[p.kind]}</span>
+        {p.expectedRevert ? (
+          <span className="rounded bg-short/15 px-1.5 py-0.5 text-red-200">✕ Engine: contract will reject ({p.revertReason})</span>
+        ) : p.noop ? (
+          <span className="rounded bg-navy-800 px-1.5 py-0.5 text-slate-300">No change</span>
+        ) : (
+          <span className="rounded bg-covered/15 px-1.5 py-0.5 text-green-200">✓ Engine: contract accepts</span>
+        )}
+      </div>
+      <h3 className="font-semibold text-white">{e.title}</h3>
+
+      <dl className="my-3 grid grid-cols-2 gap-x-3 gap-y-1 text-xs tabular-nums">
+        <dt className="text-slate-400">FX haircut</dt>
+        <dd className="text-slate-200">{formatBps(Number(p.params.haircutBps)).replace("+", "")}</dd>
+        <dt className="text-slate-400">Reserve window</dt>
+        <dd className="text-slate-200">{(BigInt(p.params.horizonSecs) / DAY).toString()} days</dd>
+        <dt className="text-slate-400">{recall > 0n ? "Recall from yield" : "Move to yield"}</dt>
+        <dd className="text-slate-200">{formatUsdc(recall > 0n ? recall : deploy)}</dd>
+        <dt className="text-slate-400">Liquid after</dt>
+        <dd className={p.expectedRevert ? "text-red-200" : "text-slate-200"}>{formatUsdc(BigInt(p.after.liquid))}</dd>
+        <dt className="text-slate-400">Required after</dt>
+        <dd className="text-slate-200">{formatUsdc(BigInt(p.after.required), { rounding: "ceil" })}</dd>
+      </dl>
+
+      <p className="text-sm text-slate-300">{e.explanation}</p>
+      {e.risks.length > 0 && (
+        <ul className="mt-2 list-disc space-y-0.5 pl-4 text-xs text-slate-400">
+          {e.risks.map((r) => <li key={r}>{r}</li>)}
+        </ul>
+      )}
+      <p className="mt-2 text-[11px] text-slate-500" title={e.note}>
+        {e.source === "llm" ? `AI explanation · ${e.model ?? ""}` : `Template text${e.note ? ` (${e.note})` : ""}`}
+      </p>
+
+      <div className="mt-auto pt-3">
+        {step.s === "done" ? (
+          <Outcome r={step.r} />
+        ) : (
+          <>
+            {step.s === "error" && <p className="mb-2 text-xs text-amber-200">⚠ {step.msg}</p>}
+            <div className="flex gap-2">
+              <button
+                onClick={() => void approve()}
+                disabled={!isOwner || readOnly || busy || p.noop || !agentSet}
+                className="rounded-full bg-gold-400 px-4 py-1.5 text-sm font-semibold text-navy-950 hover:bg-gold-300 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {step.s === "signing" ? "Sign in wallet…" : step.s === "submitting" ? "Agent submitting…" : "Approve"}
+              </button>
+              <button
+                onClick={() => setStep({ s: "rejected" })}
+                disabled={busy}
+                className="rounded-full border border-navy-600 px-4 py-1.5 text-sm text-slate-300 hover:bg-navy-800 disabled:opacity-50"
+              >
+                Reject
+              </button>
+            </div>
+            {!isOwner && <p className="mt-2 text-xs text-slate-500">Only the vault owner&apos;s wallet can approve.</p>}
+            {!agentSet && <p className="mt-2 text-xs text-slate-500">No agent is set on this vault.</p>}
+          </>
+        )}
+      </div>
+    </article>
+  );
+}
+
+function Outcome({ r }: { r: ApproveResult }) {
+  if (r.status === "success") {
+    return (
+      <Banner tone="green">
+        ✓ Executed by the agent. <TxLink hash={r.hash} label="View transaction" />
+      </Banner>
+    );
+  }
+  return (
+    <Banner tone="red">
+      <p className="text-base font-semibold">Blocked by contract ✋</p>
+      <p className="mt-1">
+        The vault reverted <b>{r.errorName ?? "the call"}</b>
+        {r.code !== null ? ` (Error(Contract, #${r.code}))` : ""}: nothing moved. The AI can suggest. The contract decides.
+      </p>
+      {r.hash ? (
+        <p className="mt-1">
+          {r.onChain ? "Failed transaction" : "Transaction"}: <TxLink hash={r.hash} label="View on explorer" />
+        </p>
+      ) : (
+        <p className="mt-1 text-xs">Rejected in simulation, not submitted{r.note ? ` (${r.note})` : ""}.</p>
+      )}
+    </Banner>
+  );
+}

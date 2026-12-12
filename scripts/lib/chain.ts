@@ -8,7 +8,7 @@ type Args = Record<string, unknown>;
 
 const clients = new Map<string, contract.Client>();
 
-async function client(contractId: string, role: Role | null, net = TESTNET): Promise<contract.Client> {
+export async function client(contractId: string, role: Role | null, net = TESTNET): Promise<contract.Client> {
   const key = `${contractId}:${role ?? "-"}:${net.networkPassphrase}`;
   const hit = clients.get(key);
   if (hit) return hit;
