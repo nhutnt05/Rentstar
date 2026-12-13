@@ -5,6 +5,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { TxLink } from "@/components/TxLink";
+import { inverseBps } from "@/lib/sandbox";
 
 interface DemoResult {
   ok?: boolean;
@@ -21,6 +22,8 @@ interface Step {
   action?: { label: string; url: string; body?: unknown };
 }
 
+const SHOCK_BPS = 1200;
+
 const STEPS: Step[] = [
   {
     title: "A real vault on Stellar testnet",
@@ -31,7 +34,7 @@ const STEPS: Step[] = [
     title: "The peso jumps 12%",
     body: "Rent now costs more USDC. The engine and the contract both raise the reserve, and the ladder shows which payments are still covered.",
     focus: "tour-ladder",
-    action: { label: "Shock CLP +12%", url: "/api/demo/shock", body: { currency: "CLP", bps: 1200 } },
+    action: { label: "Shock CLP +12%", url: "/api/demo/shock", body: { currency: "CLP", bps: SHOCK_BPS } },
   },
   {
     title: "Fast-forward to the due date",
@@ -47,7 +50,7 @@ const STEPS: Step[] = [
   },
   {
     title: "A receipt anyone can check",
-    body: "Every payment has a public receipt read from the chain: amount in pesos and USDC, due date, on time or late.",
+    body: "Every payment has a public receipt read from the chain: amount in pesos and USDC, due date, on time or late. Then run the same flow on a vault of your own: “Try it yourself” at the top of the dashboard.",
     focus: "tour-activity",
   },
 ];
@@ -58,6 +61,26 @@ export function JudgeTour({ onDone }: { onDone: () => void }) {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Record<number, { ok: boolean; message: string; txs: { label: string; hash: string }[] }>>({});
   const [payHash, setPayHash] = useState<string | null>(null);
+  // Shocks this tour applied to the shared mock oracle: undone when the tour closes (docs/10 §7),
+  // so the next visitor and every sandbox vault see the real Reflector price again.
+  const [shocks, setShocks] = useState(0);
+
+  const close = () => {
+    setOpen(false);
+    const n = shocks;
+    setShocks(0);
+    if (n === 0) return;
+    void (async () => {
+      for (let k = 0; k < n; k++) {
+        await fetch("/api/demo/shock", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ currency: "CLP", bps: inverseBps(SHOCK_BPS) }),
+        }).catch(() => undefined);
+      }
+      onDone();
+    })();
+  };
 
   const step = STEPS[i];
   const go = (n: number) => {
@@ -81,6 +104,7 @@ export function JudgeTour({ onDone }: { onDone: () => void }) {
       setResult((m) => ({ ...m, [i]: r }));
       const pay = r.txs.find((t) => t.label.startsWith("pay"));
       if (pay) setPayHash(pay.hash);
+      if (r.ok && step.action.url === "/api/demo/shock") setShocks((n) => n + 1);
       onDone();
     } catch (e) {
       setResult((m) => ({ ...m, [i]: { ok: false, message: String(e), txs: [] } }));
@@ -115,7 +139,7 @@ export function JudgeTour({ onDone }: { onDone: () => void }) {
         <p className="text-xs text-slate-400">
           Step {i + 1} of {STEPS.length}
         </p>
-        <button onClick={() => setOpen(false)} className="text-sm text-slate-400 hover:text-white" aria-label="Close the tour">
+        <button onClick={close} className="text-sm text-slate-400 hover:text-white" aria-label="Close the tour">
           Close
         </button>
       </div>
@@ -172,8 +196,8 @@ export function JudgeTour({ onDone }: { onDone: () => void }) {
             {done ? "Next step" : "Skip"}
           </button>
         ) : (
-          <button onClick={() => setOpen(false)} className="text-sm font-semibold text-gold-300 hover:text-gold-400">
-            Finish
+          <button onClick={close} className="text-sm font-semibold text-gold-300 hover:text-gold-400">
+            {shocks > 0 ? "Finish (restores the peso price)" : "Finish"}
           </button>
         )}
       </div>

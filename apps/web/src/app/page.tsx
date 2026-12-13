@@ -110,11 +110,14 @@ export default function Home() {
             >
               See the live demo vault
             </Link>
-            <Link href="/app" className="rounded-full border border-navy-600 px-6 py-3 text-slate-100 hover:border-gold-400">
-              Open my vault
+            <Link href="/app?readonly&try" className="rounded-full border border-navy-600 px-6 py-3 text-slate-100 hover:border-gold-400">
+              Try it on your own vault
             </Link>
           </div>
-          <p className="mt-4 text-sm text-slate-400">The demo is read-only and needs no wallet. Stellar testnet.</p>
+          <p className="mt-4 max-w-xl text-sm text-slate-400">
+            The demo vault needs no wallet. Your own vault takes a passkey (no extension, no XLM) or Freighter, about two
+            minutes, with test USDC from us. Stellar testnet.
+          </p>
         </div>
         <Receipt />
       </section>

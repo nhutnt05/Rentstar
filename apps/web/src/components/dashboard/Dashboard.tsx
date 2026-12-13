@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { Banner, NotConnected, PageShell } from "@/components/AppChrome";
 import { PasskeySetup } from "@/components/PasskeyPanel";
+import { SandboxGuide } from "@/components/sandbox/SandboxGuide";
 import { AddressLink } from "@/components/TxLink";
 import { useApi, type OracleRowJson, type StateJson } from "@/lib/api";
 import type { ActivityJson } from "@/lib/activity";
@@ -36,7 +37,7 @@ export function Dashboard() {
   const state = useApi<StateJson>("/api/state", { enabled: connected });
   const oracle = useApi<{ rows: OracleRowJson[] }>("/api/oracle", { enabled: connected, refreshMs: 60_000 });
   const stress = useApi<StressJson>("/api/stress", { enabled: connected });
-  const demo = useApi<{ enabled: boolean; poolPaused?: boolean }>("/api/demo", { enabled: connected, refreshMs: 0 });
+  const demo = useApi<{ enabled: boolean; poolPaused?: boolean; keeper?: string }>("/api/demo", { enabled: connected, refreshMs: 0 });
   const activity = useApi<ActivityJson>("/api/activity", { enabled: connected, refreshMs: 60_000 });
   // Bumped after every action so the agent panel rebuilds its proposals from the new state.
   const [version, setVersion] = useState(0);
@@ -74,7 +75,7 @@ export function Dashboard() {
         )
       }
     >
-      <PasskeySetup />
+      {demo.data?.enabled ? <SandboxGuide s={s ?? null} events={events} onDone={reloadAll} /> : <PasskeySetup />}
       {state.error && (
         <Banner tone="red">
           Could not read the vault: {state.error}.{s ? " Showing the last data loaded." : ""}{" "}
@@ -83,12 +84,28 @@ export function Dashboard() {
       )}
       {s && !w.address && (
         <Banner tone="slate">
-          Read-only preview of the demo vault. Connect the owner&apos;s wallet to act on it.
+          Read-only preview of the shared demo vault. To act yourself, sign in above and get a vault of your own.
         </Banner>
       )}
       {s && w.address && w.address !== s.owner && (
         <Banner tone="slate">
           This wallet is not the owner of this vault (owner <AddressLink address={s.owner} />). Read-only view.
+          {w.sandbox?.vault && w.sandbox.vault !== s.vault && (
+            <>
+              {" "}
+              <button className="font-semibold text-gold-300 underline hover:text-gold-400" onClick={() => switchVault(w.sandbox!.vault!)}>
+                Open your vault
+              </button>
+            </>
+          )}
+        </Banner>
+      )}
+      {s && s.kind === "sandbox" && w.address === s.owner && (
+        <Banner tone="slate">
+          Your sandbox vault on testnet. Real contract, test money.{" "}
+          <button className="font-semibold text-gold-300 underline hover:text-gold-400" onClick={() => switchVault(s.vaults.main)}>
+            See the shared demo vault
+          </button>
         </Banner>
       )}
       {s && !s.policy.yieldEnabled && (
@@ -137,9 +154,15 @@ export function Dashboard() {
             <RunwayCard s={s} />
             <ReserveGauge s={s} />
           </div>
-          {demo.data?.enabled && s.vault === s.vaults.main && (
+          {demo.data?.enabled && (s.kind === "main" || s.kind === "tr" || (s.kind === "sandbox" && w.address === s.owner)) && (
             <div className="lg:col-span-2">
-              <DemoPanel poolPaused={demo.data.poolPaused ?? null} onDone={reloadAll} />
+              <DemoPanel
+                poolPaused={demo.data.poolPaused ?? null}
+                onDone={reloadAll}
+                vault={s.vault}
+                kind={s.kind}
+                clockReady={s.demoOperator !== null && s.demoOperator === demo.data.keeper}
+              />
             </div>
           )}
           <div id="tour-ladder" className="scroll-mt-24 lg:col-span-2">

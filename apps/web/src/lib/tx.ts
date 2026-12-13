@@ -57,6 +57,7 @@ export const EXPLAIN: Record<string, string> = {
   StalePrice: "The oracle price is too old. The relayer must push a fresh price first.",
   InvalidAmount: "Amount must be greater than 0.",
   MathOverflow: "Amount too large.",
+  NotDemoMode: "This vault was created without demo mode: its clock cannot move.",
 };
 
 const vaultError = (code: number): string | null =>
@@ -72,6 +73,8 @@ export const ACTION_CODES = {
   deposit: [22], // InvalidAmount
   withdraw: [3, 4, 5, 18, 22], // LadderBreach, PriceUnavailable, StalePrice (assert_ladder), MathOverflow, InvalidAmount
   addObligation: [4, 5, 15, 16], // PriceUnavailable, StalePrice, TooManyObligations, InvalidObligation
+  setDemoOperator: [2, 17], // NotAuthorized, NotDemoMode
+  trustline: [], // classic changeTrust: no vault codes
 } as const;
 export type Action = keyof typeof ACTION_CODES;
 
@@ -114,5 +117,30 @@ export async function runTx<T>(action: Action, build: () => Promise<Built<T>>, s
     return { hash: sent.sendTransactionResponse?.hash ?? "", result: sent.result };
   } catch (e) {
     throw toTxError(e, action);
+  }
+}
+
+/**
+ * Adds the USDC trustline to a Freighter account (classic changeTrust, as in developers.stellar.org
+ * "Create an account": `Operation.changeTrust({ asset: testnetUsdc })`). Signed in the wallet, sent
+ * through the public RPC (sendTransaction accepts classic transactions), fee from the account's XLM.
+ */
+export async function addUsdcTrustline(address: string, kit: Kit, issuer: string): Promise<TxOk<null>> {
+  const { Asset, Operation, TransactionBuilder, rpc } = await import("@stellar/stellar-sdk");
+  try {
+    const server = new rpc.Server(BROWSER_RPC_URL);
+    const account = await server.getAccount(address);
+    const tx = new TransactionBuilder(account, { fee: "10000", networkPassphrase: TESTNET_PASSPHRASE })
+      .addOperation(Operation.changeTrust({ asset: new Asset("USDC", issuer) }))
+      .setTimeout(180)
+      .build();
+    const { signedTxXdr } = await kit.signTransaction(tx.toXDR(), { networkPassphrase: TESTNET_PASSPHRASE, address });
+    const sent = await server.sendTransaction(TransactionBuilder.fromXDR(signedTxXdr, TESTNET_PASSPHRASE));
+    if (sent.status === "ERROR") throw new Error("the network refused the trustline transaction");
+    const r = await server.pollTransaction(sent.hash, { attempts: 30 });
+    if (r.status !== rpc.Api.GetTransactionStatus.SUCCESS) throw new Error(`trustline transaction ${r.status} (${sent.hash})`);
+    return { hash: sent.hash, result: null };
+  } catch (e) {
+    throw toTxError(e, "trustline");
   }
 }

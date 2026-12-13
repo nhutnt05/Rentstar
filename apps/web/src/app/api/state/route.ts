@@ -2,6 +2,7 @@
 import { connection, type NextRequest } from "next/server";
 import { investable, ladder, requiredReserve, runway } from "@rentstar/engine";
 import { errorResponse, json } from "@/server/json";
+import { isSandboxVault } from "@/server/sponsor";
 import { deployments, readVault, resolveVault } from "@/server/vault";
 
 const LADDER_DAYS = 400; // next 6–12 occurrences of a monthly rent
@@ -19,6 +20,11 @@ export async function GET(request: NextRequest) {
       vault,
       contracts: { ...d.contracts, usdc: d.usdc },
       vaults: { main: d.contracts.vault, tr: d.trVault?.vault ?? null },
+      /** main / tr = seeded demo vaults; sandbox = created here for a visitor (docs/10 §7). */
+      kind: vault === d.contracts.vault ? "main" : vault === d.trVault?.vault ? "tr" : isSandboxVault(vault) ? "sandbox" : "other",
+      demoOperator: s.demoOperator,
+      /** Seeded demo landlord (G…, has a USDC trustline): default payee for a sandbox rent. */
+      demoLandlord: d.identities.landlord ?? null,
       demoMode: s.config.demo_mode,
       now: st.now,
       owner: s.config.owner,

@@ -55,6 +55,12 @@ export interface StateJson {
   contracts: { vault: string; priceAdapter: string; mockOracle: string; mockYield: string; usdc: string };
   /** Demo vaults: main (Chile, seeded) and Türkiye mode (yield off), null if not set up. */
   vaults: { main: string; tr: string | null };
+  /** main / tr = seeded demo vaults; sandbox = a visitor's vault created by /api/passkey/vault. */
+  kind: "main" | "tr" | "sandbox" | "other";
+  /** Who may move the demo clock besides the owner (the keeper once set), or null. */
+  demoOperator: string | null;
+  /** Seeded demo landlord address (default payee for a sandbox rent), or null. */
+  demoLandlord: string | null;
   owner: string;
   /** Owner's wallet USDC balance; null if unreadable. */
   ownerUsdc: Big | null;

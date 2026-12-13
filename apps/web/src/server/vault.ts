@@ -43,6 +43,8 @@ export interface VaultSnapshot {
   stalePrices: string[];
   /** Owner's wallet USDC; null if unreadable. */
   ownerUsdc: bigint | null;
+  /** Address allowed to move the demo clock besides the owner (set_demo_operator), or null. */
+  demoOperator: string | null;
 }
 
 /**
@@ -61,7 +63,7 @@ export function readVault(vault: string): Promise<VaultSnapshot> {
 
 async function readVaultOnce(vault: string): Promise<VaultSnapshot> {
   const v = vaultClient(vault);
-  const [config, now, obligations, liquid, deployed, breaker, adapters] = await Promise.all([
+  const [config, now, obligations, liquid, deployed, breaker, adapters, demoOperator] = await Promise.all([
     v.config().then((t) => t.result),
     v.now().then((t) => t.result),
     v.obligations().then((t) => t.result),
@@ -69,6 +71,7 @@ async function readVaultOnce(vault: string): Promise<VaultSnapshot> {
     v.deployed().then((t) => t.result),
     v.breaker().then((t) => t.result),
     v.adapters().then((t) => t.result),
+    v.demo_operator().then((t) => (t.result as string | undefined) ?? null),
   ]);
   const adapter = adapterClient(config.price_adapter);
   const currencies = [...new Set(obligations.filter((o) => o.status.tag === "Active").map((o) => o.currency))];
@@ -111,7 +114,7 @@ async function readVaultOnce(vault: string): Promise<VaultSnapshot> {
       maxDeployBps: config.max_deploy_bps, minHaircutBps: config.min_haircut_bps,
     },
   };
-  return { vault, config, breaker, adapters, requiredOnChain: required.value, requiredError: required.error, obligations, state, stalePrices, ownerUsdc };
+  return { vault, config, breaker, adapters, requiredOnChain: required.value, requiredError: required.error, obligations, state, stalePrices, ownerUsdc, demoOperator };
 }
 
 const ERRORS: Record<number, string> = { 4: "PriceUnavailable", 5: "StalePrice", 18: "MathOverflow" };

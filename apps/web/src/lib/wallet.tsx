@@ -29,6 +29,18 @@ export interface PasskeySession {
   submit: <T>(tx: contract.AssembledTransaction<T>) => Promise<{ hash: string; result: T }>;
 }
 
+/** The signed-in owner's sandbox (docs/10 §7): GET /api/passkey/vault?owner=, for passkey and Freighter. */
+export interface SandboxInfo {
+  owner: string;
+  vault: string | null;
+  funded: string | null;
+  /** Owner's USDC (stroops, decimal string); null = no trustline yet / unreadable. */
+  usdc: string | null;
+  /** G-account exists on testnet (always true for a passkey account). */
+  exists: boolean;
+  keeper: string;
+}
+
 interface WalletState {
   ready: boolean;
   address: string | null;
@@ -45,6 +57,9 @@ interface WalletState {
   /** Re-reads the passkey account's vault / top-up from the server. */
   refreshPasskey: () => Promise<void>;
   busy: boolean;
+  sandbox: SandboxInfo | null;
+  /** Re-reads the sandbox (after creating the vault, funding, a trustline…). */
+  refreshSandbox: () => Promise<void>;
 }
 
 const Ctx = createContext<WalletState | null>(null);
@@ -70,6 +85,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [pk, setPk] = useState<Omit<PasskeySession, "submit"> | null>(null);
   const [busy, setBusy] = useState(false);
+  const [sandbox, setSandbox] = useState<SandboxInfo | null>(null);
 
   const loadPasskey = useCallback(async (contractId: string) => {
     const r = await fetch(`/api/passkey/vault?owner=${contractId}`);
@@ -184,6 +200,29 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     setNetworkPassphrase(null);
   }, [kit, pk]);
 
+  const owner = pk ? pk.contractId : address;
+  // Bumped by refreshSandbox(): the effect below refetches (setState only in the fetch callback).
+  const [sandboxTick, setSandboxTick] = useState(0);
+  useEffect(() => {
+    if (!owner) return; // a stale value is hidden below (sandbox.owner !== owner)
+    let live = true;
+    fetch(`/api/passkey/vault?owner=${encodeURIComponent(owner)}`)
+      .then((r) => r.json() as Promise<Omit<SandboxInfo, "owner">>)
+      .then((j) => {
+        if (live) setSandbox({ owner, vault: j.vault, funded: j.funded, usdc: j.usdc, exists: j.exists, keeper: j.keeper });
+      })
+      .catch(() => {
+        /* keep the last value */
+      });
+    return () => {
+      live = false;
+    };
+  }, [owner, sandboxTick]);
+  const refreshSandbox = useCallback(async () => {
+    setSandboxTick((t) => t + 1);
+    if (pk) await loadPasskey(pk.contractId);
+  }, [pk, loadPasskey]);
+
   const passkey = useMemo<PasskeySession | null>(
     () =>
       pk && {
@@ -212,8 +251,10 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       connectPasskey,
       refreshPasskey,
       busy,
+      sandbox: sandbox && sandbox.owner === owner ? sandbox : null,
+      refreshSandbox,
     }),
-    [kit, address, networkPassphrase, error, connect, disconnect, passkey, connectPasskey, refreshPasskey, busy],
+    [kit, address, networkPassphrase, error, connect, disconnect, passkey, connectPasskey, refreshPasskey, busy, sandbox, owner, refreshSandbox],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

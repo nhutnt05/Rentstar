@@ -8,7 +8,7 @@ export const WEBAUTHN_VERIFIER =
   process.env.NEXT_PUBLIC_WEBAUTHN_VERIFIER?.trim() || "CC7EKIHQP3TN4CARQDND6CEOY2UXLWWC2X5GHTD5NLAT7BG5GPZIOM3F";
 
 /** Vault functions the server sponsors for a passkey owner (fee paid by the relayer key). */
-export const SPONSORED_VAULT_FNS = ["deposit", "withdraw", "add_obligation"] as const;
+export const SPONSORED_VAULT_FNS = ["deposit", "withdraw", "add_obligation", "set_demo_operator"] as const;
 
 /** Demo top-up sent to a new smart account (DEMO_MODE only), stroops. */
 export const DEMO_TOPUP = 50_000_000n; // 5 USDC

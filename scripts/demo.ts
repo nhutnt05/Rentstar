@@ -39,24 +39,35 @@ export function demoShock(currency: string, bps: number): Promise<DemoResult> {
   });
 }
 
-/** Move the demo clock of the vault (keeper = demo operator) and the pool (relayer = pool admin) together. */
-export function demoTime(target: TimeTarget): Promise<DemoResult> {
+/**
+ * Move a vault's demo clock (keeper = its demo operator). For the seeded main vault the mock pool's
+ * clock (relayer = pool admin) moves too. The pool is shared, so a visitor's sandbox vault moves only
+ * its own clock: its yield then accrues on the pool's slower clock, which never breaks the ladder.
+ */
+export function demoTime(target: TimeTarget, vaultId?: string): Promise<DemoResult> {
   return serial(async () => {
     const d = deployed();
-    const { vault, mockYield } = d.contracts;
-    const [offset, now, cfg, obligations] = await Promise.all([
+    const vault = vaultId ?? d.contracts.vault;
+    const isMain = vault === d.contracts.vault;
+    const [offset, now, cfg, obligations, operator] = await Promise.all([
       view<bigint>(vault, "time_offset"),
       view<bigint>(vault, "now"),
-      view<{ pay_lead_secs: bigint }>(vault, "config"),
+      view<{ pay_lead_secs: bigint; demo_mode: boolean }>(vault, "config"),
       view<DueLike[]>(vault, "obligations"),
+      view<string | undefined>(vault, "demo_operator"),
     ]);
+    if (!cfg.demo_mode) return { ok: false, message: "This vault was created without demo mode: its clock cannot move.", txs: [] };
+    if (operator !== address("keeper")) {
+      return { ok: false, message: "Turn on the demo clock first: the owner signs set_demo_operator(keeper) once.", txs: [] };
+    }
     const plan = planOffset(target, { offset, now, payLead: cfg.pay_lead_secs, obligations });
     if (!plan) return { ok: true, message: "Already in the pay window (or nothing scheduled): run the keeper.", txs: [] };
     const txs: DemoResult["txs"] = [];
     const v = await send(vault, "set_time_offset", { caller: address("keeper"), secs: plan.offset }, "keeper");
     txs.push({ label: "vault clock", hash: v.hash });
+    if (!isMain) return { ok: true, message: `Vault clock moved ${plan.note}.`, txs };
     try {
-      const p = await send(mockYield, "set_time_offset", { secs: plan.offset }, "relayer");
+      const p = await send(d.contracts.mockYield, "set_time_offset", { secs: plan.offset }, "relayer");
       txs.push({ label: "pool clock", hash: p.hash });
     } catch (e) {
       return { ok: false, message: `Vault clock moved (${plan.note}) but the pool clock failed: ${String((e as Error).message).split("\n")[0]}`, txs };
@@ -65,10 +76,10 @@ export function demoTime(target: TimeTarget): Promise<DemoResult> {
   });
 }
 
-/** One keeper pass (pay due rent, rebalance if short), same code as `pnpm keeper --once`. */
-export function demoKeeper(): Promise<DemoResult> {
+/** One keeper pass on `vaultId` (default: main vault), same code as `pnpm keeper --once`. */
+export function demoKeeper(vaultId?: string): Promise<DemoResult> {
   return serial(async () => {
-    const entries = await keeperOnce(deployed().contracts.vault);
+    const entries = await keeperOnce(vaultId ?? deployed().contracts.vault);
     const txs = entries.filter((e) => e.txHash).map((e) => ({ label: e.action + (e.id !== undefined ? ` #${e.id}` : ""), hash: e.txHash! }));
     const message = entries.length ? entries.map((e) => `${e.action}${e.id !== undefined ? ` #${e.id}` : ""}: ${e.result}`).join("; ") : "Nothing to do: no payment due, reserve covered.";
     return { ok: entries.every((e) => e.result === "ok" || e.result.startsWith("noop")), message, txs };

@@ -16,10 +16,11 @@ function hostFn(op: xdr.Operation): xdr.HostFunction {
   if (b.type !== "invokeHostFunction") throw new Error("not an invokeHostFunction op");
   return b.invokeHostFunctionOp.hostFunction;
 }
-function invoke(fn: string): xdr.HostFunction {
-  const op = Operation.invokeContractFunction({ source: SOURCE, contract: VAULT, function: fn, args: [nativeToScVal(1n, { type: "i128" })] });
+function invoke(fn: string, args: xdr.ScVal[] = [nativeToScVal(1n, { type: "i128" })]): xdr.HostFunction {
+  const op = Operation.invokeContractFunction({ source: SOURCE, contract: VAULT, function: fn, args });
   return hostFn(op);
 }
+const KEEPER = Keypair.random().publicKey();
 function deploy(wasmHash: string): xdr.HostFunction {
   const op = Operation.createCustomContract({ address: new Address(SOURCE), wasmHash: Buffer.from(wasmHash, "hex"), salt: Buffer.alloc(32, 1) });
   return hostFn(op);
@@ -54,5 +55,12 @@ describe("classify", () => {
   });
   it("refuses source-account auth (it would be the relayer's own authority)", () => {
     expect(() => classify(invoke("deposit"), [sourceAuth], HASH)).toThrow(/source-account/);
+  });
+  it("sponsors set_demo_operator only with the keeper as operator", () => {
+    const op = (a: string) => invoke("set_demo_operator", [new Address(a).toScVal()]);
+    expect(classify(op(KEEPER), [], HASH, KEEPER)).toEqual({ kind: "vault-call", contract: VAULT, fn: "set_demo_operator" });
+    expect(() => classify(op(SOURCE), [], HASH, KEEPER)).toThrow(/keeper as operator/);
+    expect(() => classify(invoke("set_demo_operator", [xdr.ScVal.scvVoid()]), [], HASH, KEEPER)).toThrow(/keeper as operator/);
+    expect(() => classify(op(KEEPER), [], HASH)).toThrow(/keeper as operator/);
   });
 });

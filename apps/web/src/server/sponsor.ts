@@ -2,8 +2,11 @@
 // A smart account cannot be a transaction source, so the RELAYER key (already held by the web
 // server, next.config.ts) is the source and fee payer; the browser sends only the host function
 // and the auth entries the passkey signed. Allow-list: deploy of the smart-account WASM, and
-// deposit / withdraw / add_obligation on a vault created here for a passkey owner. Any auth entry
-// for the source account is refused, so the relayer never authorises anything but the fee.
+// deposit / withdraw / add_obligation / set_demo_operator(keeper) on a vault created here for a
+// passkey owner. Any auth entry for the source account is refused, so the relayer never authorises
+// anything but the fee.
+// Self-serve sandbox (docs/10 §7): vaults are also created for Freighter (G…) owners; those owners
+// sign and pay their own transactions, the server only deploys + inits and hands out test USDC.
 import "server-only";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -21,7 +24,7 @@ const server = () => new rpc.Server(rpcUrl());
 const MAX_FEE_STROOPS = 100_000_000n;
 
 // Keys must stay sorted: a Soroban ScMap is ordered by key (Config field order does not matter).
-// ---- registry of passkey vaults (owner smart account -> vault) -------------------------------
+// ---- registry of sandbox vaults (owner smart account or G-account -> vault) ------------------
 
 const REGISTRY = resolve(ROOT, "logs/passkey-vaults.json");
 type Registry = Record<string, { vault: string; createdAt: string; funded?: string }>;
@@ -37,7 +40,10 @@ function saveRegistry(r: Registry) {
   mkdirSync(resolve(ROOT, "logs"), { recursive: true });
   writeFileSync(REGISTRY, JSON.stringify(r, null, 2));
 }
-const isPasskeyVault = (vault: string) => Object.values(registry()).some((e) => e.vault === vault);
+/** Vault created here for a visitor (passkey or Freighter owner). */
+export const isSandboxVault = (vault: string) => Object.values(registry()).some((e) => e.vault === vault);
+/** Sponsored calls only for vaults owned by a smart account (a G-owner pays its own fees). */
+const isPasskeyVault = (vault: string) => Object.entries(registry()).some(([owner, e]) => e.vault === vault && StrKey.isValidContract(owner));
 
 // ---- validation (pure, tested) ----------------------------------------------------------------
 
@@ -46,7 +52,13 @@ export type Sponsorable =
   | { kind: "vault-call"; contract: string; fn: string };
 
 /** Classifies a host function + auth entries, or throws BadRequest if it may not be sponsored. */
-export function classify(func: xdr.HostFunction, auth: xdr.SorobanAuthorizationEntry[], accountWasmHash = SMART_ACCOUNT_WASM_HASH): Sponsorable {
+export function classify(
+  func: xdr.HostFunction,
+  auth: xdr.SorobanAuthorizationEntry[],
+  accountWasmHash = SMART_ACCOUNT_WASM_HASH,
+  /** The keeper public key: the only demo operator a sponsored set_demo_operator may name. */
+  keeper?: string,
+): Sponsorable {
   for (const a of auth) {
     if (a.credentials.type === "sorobanCredentialsSourceAccount") throw new BadRequest("source-account auth entries are not sponsored");
   }
@@ -63,6 +75,16 @@ export function classify(func: xdr.HostFunction, auth: xdr.SorobanAuthorizationE
       const contract = Address.fromScAddress(ic.contractAddress).toString();
       const fn = ic.functionName.toString();
       if (!(SPONSORED_VAULT_FNS as readonly string[]).includes(fn)) throw new BadRequest(`function ${fn} is not sponsored`);
+      if (fn === "set_demo_operator") {
+        const [arg] = ic.args;
+        let named: string | null = null;
+        try {
+          named = arg ? Address.fromScVal(arg).toString() : null; // throws for None (scvVoid) or a non-address
+        } catch {
+          /* not an address */
+        }
+        if (!keeper || named !== keeper || ic.args.length !== 1) throw new BadRequest("set_demo_operator is sponsored only with the Rentstar keeper as operator");
+      }
       return { kind: "vault-call", contract, fn };
     }
     default:
@@ -117,7 +139,7 @@ export async function sponsor(funcB64: string, authB64: string[]): Promise<Submi
   } catch {
     throw new BadRequest("func / auth are not valid XDR");
   }
-  const c = classify(func, auth);
+  const c = classify(func, auth, SMART_ACCOUNT_WASM_HASH, keypair("keeper").publicKey());
   if (c.kind === "vault-call" && !isPasskeyVault(c.contract)) throw new BadRequest("only calls on a passkey owner's vault are sponsored");
   const r = await submitOp(Operation.invokeHostFunction({ func, auth }));
   return { ...r, kind: c.kind };
@@ -144,20 +166,45 @@ async function codeHash(id: string): Promise<string | null> {
   }
 }
 
+/** True for a G-account that exists on testnet, or any C-address (a contract is not an account). */
+export async function accountExists(owner: string): Promise<boolean> {
+  if (!StrKey.isValidEd25519PublicKey(owner)) return StrKey.isValidContract(owner);
+  try {
+    await server().getAccount(owner);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Owner a sandbox vault may be created for: a deployed smart account, or a funded G-account. */
+export async function assertSandboxOwner(owner: string) {
+  if (StrKey.isValidEd25519PublicKey(owner)) {
+    try {
+      await server().getAccount(owner);
+    } catch {
+      throw new BadRequest("this account does not exist on testnet yet: get test XLM first");
+    }
+    return;
+  }
+  await assertSmartAccount(owner);
+}
+
 export async function assertSmartAccount(owner: string) {
-  if (!StrKey.isValidContract(owner)) throw new BadRequest("owner must be a smart account (C…)");
+  if (!StrKey.isValidContract(owner)) throw new BadRequest("owner must be a Stellar account (G…) or a passkey smart account (C…)");
   if ((await codeHash(owner)) !== SMART_ACCOUNT_WASM_HASH) throw new BadRequest("owner is not a deployed smart account");
 }
 
 /**
- * Deploys a Rentstar vault (same WASM as the demo vault) owned by the passkey smart account and
+ * Deploys a Rentstar vault (same WASM as the demo vault) owned by `owner` (passkey smart account or
+ * Freighter G-account) and
  * initialises it with the demo policy. One vault per owner; returns the existing one if any.
  * init has no auth (02 §4), so deploy + init run back to back in this process.
  */
 export async function vaultFor(owner: string): Promise<{ vault: string; created: boolean; hashes: string[] }> {
   const existing = registry()[owner];
   if (existing) return { vault: existing.vault, created: false, hashes: [] };
-  await assertSmartAccount(owner);
+  await assertSandboxOwner(owner);
   const d = deployments();
   const relayer = keypair("relayer").publicKey();
   const salt = createHash("sha256").update(`rentstar-passkey-vault:${owner}`).digest();
@@ -190,7 +237,7 @@ export async function vaultFor(owner: string): Promise<{ vault: string; created:
   return { vault, created: true, hashes: [deployed.hash, inited.hash] };
 }
 
-/** DEMO_MODE top-up: the relayer's USDC float -> a passkey smart account, once per account. */
+/** DEMO_MODE top-up: the relayer's USDC float -> a sandbox owner, once per account. */
 export async function demoTopUp(owner: string, amount: bigint): Promise<Submitted> {
   const r = registry();
   const e = r[owner];
@@ -198,8 +245,17 @@ export async function demoTopUp(owner: string, amount: bigint): Promise<Submitte
   if (e.funded) throw new BadRequest("this account already got its demo USDC");
   const d = deployments();
   const relayer = keypair("relayer").publicKey();
+  if (StrKey.isValidEd25519PublicKey(owner) && (await tokenBalance(d.usdc, owner)) === null) {
+    throw new BadRequest("add the USDC trustline to your account first");
+  }
   const have = await tokenBalance(d.usdc, relayer);
-  if (have !== null && have < amount) throw new BadRequest("demo faucet is empty (relayer USDC float); run pnpm demo:reset or top it up");
+  if (have !== null && have < amount) {
+    throw new BadRequest(
+      StrKey.isValidEd25519PublicKey(owner)
+        ? "the demo faucet is empty: get 20 test USDC from faucet.circle.com (Stellar testnet) instead"
+        : "the demo faucet is empty (relayer USDC float); the operator must run pnpm demo:reset or top it up",
+    );
+  }
   const res = await submitOp(
     Operation.invokeContractFunction({
       contract: d.usdc,
@@ -214,3 +270,21 @@ export async function demoTopUp(owner: string, amount: bigint): Promise<Submitte
   return res;
 }
 
+
+/**
+ * Test XLM for a new Freighter account: Friendbot, testnet only (developers.stellar.org, networks:
+ * "Friendbot API … https://friendbot.stellar.org"; create-account guide: `${friendbot_url}?addr=${account_id}`, GET).
+ * Called server-side so the browser does not depend on Friendbot's CORS headers. No key involved.
+ */
+export async function friendbot(account: string): Promise<{ ok: true; created: boolean }> {
+  if (!StrKey.isValidEd25519PublicKey(account)) throw new BadRequest("account must be a G… address");
+  try {
+    await server().getAccount(account);
+    return { ok: true, created: false }; // already exists: fees are paid from its XLM
+  } catch {
+    /* not found: fund it */
+  }
+  const r = await fetch(`https://friendbot.stellar.org?addr=${encodeURIComponent(account)}`, { signal: AbortSignal.timeout(30_000) });
+  if (!r.ok) throw new BadRequest(`Friendbot refused (HTTP ${r.status}); try again in a minute`);
+  return { ok: true, created: true };
+}
