@@ -1,6 +1,7 @@
 "use client";
 // Activity feed (docs/04 §8): vault contract events (RPC getEvents) + keeper log, newest first,
 // each event row with its transaction link (stellar.expert testnet).
+import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { PaidStamp } from "@/components/PaidStamp";
 import { TxLink } from "@/components/TxLink";
@@ -59,7 +60,10 @@ export function describeEvent(e: EventRow): { icon: string; text: ReactNode } {
         text: (
           <>
             Rent paid: obligation #{String(d.id)}, payment {Number(d.k) + 1} (due {formatDate(String(d.due))}) —{" "}
-            <b className="text-white">{usdc(d.usdc)}</b> <PaidStamp hash={e.txHash} className="ml-1" />
+            <b className="text-white">{usdc(d.usdc)}</b> <PaidStamp hash={e.txHash} className="ml-1" />{" "}
+            <Link href={`/receipt/${e.txHash}`} className="ml-1 text-xs text-gold-300 hover:underline">
+              Receipt
+            </Link>
           </>
         ),
       };

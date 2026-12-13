@@ -41,9 +41,25 @@ export interface VaultSnapshot {
   state: State;
   /** Currencies whose checked price failed (stale/unavailable): `price_unchecked` used instead. */
   stalePrices: string[];
+  /** Owner's wallet USDC; null if unreadable. */
+  ownerUsdc: bigint | null;
 }
 
-export async function readVault(vault: string): Promise<VaultSnapshot> {
+/**
+ * In-flight dedupe: the dashboard asks state, stress, proposals and escrows at once and each reads
+ * the vault; concurrent calls for one vault share a single read. No TTL: once it settles, the next
+ * call reads the chain again (fresh data right after an action).
+ */
+const inflight = new Map<string, Promise<VaultSnapshot>>();
+export function readVault(vault: string): Promise<VaultSnapshot> {
+  const hit = inflight.get(vault);
+  if (hit) return hit;
+  const p = readVaultOnce(vault).finally(() => inflight.delete(vault));
+  inflight.set(vault, p);
+  return p;
+}
+
+async function readVaultOnce(vault: string): Promise<VaultSnapshot> {
   const v = vaultClient(vault);
   const [config, now, obligations, liquid, deployed, breaker, adapters] = await Promise.all([
     v.config().then((t) => t.result),
@@ -54,23 +70,29 @@ export async function readVault(vault: string): Promise<VaultSnapshot> {
     v.breaker().then((t) => t.result),
     v.adapters().then((t) => t.result),
   ]);
-  const required = await v
-    .required_reserve()
-    .then((t) => ({ value: t.result as bigint | null, error: null as string | null }))
-    .catch((e: unknown) => ({ value: null, error: contractError(e) }));
-
   const adapter = adapterClient(config.price_adapter);
   const currencies = [...new Set(obligations.filter((o) => o.status.tag === "Active").map((o) => o.currency))];
   const stalePrices: string[] = [];
   const prices: Record<string, PriceInfo> = {};
-  for (const c of currencies) {
-    try {
-      prices[c] = (await adapter.price({ currency: c })).result; // same checked price as the vault
-    } catch {
-      stalePrices.push(c);
-      prices[c] = (await adapter.price_unchecked({ currency: c })).result; // UI still renders (docs/02 §5.3)
-    }
-  }
+  // Second round, all in parallel: on-chain reserve, one price per currency, owner's balance.
+  const [required, , ownerUsdc] = await Promise.all([
+    v
+      .required_reserve()
+      .then((t) => ({ value: t.result as bigint | null, error: null as string | null }))
+      .catch((e: unknown) => ({ value: null, error: contractError(e) })),
+    Promise.all(
+      currencies.map(async (c) => {
+        try {
+          prices[c] = (await adapter.price({ currency: c })).result; // same checked price as the vault
+        } catch {
+          stalePrices.push(c);
+          prices[c] = (await adapter.price_unchecked({ currency: c })).result; // UI still renders (docs/02 §5.3)
+        }
+      }),
+    ),
+    tokenBalance(config.usdc, config.owner).catch(() => null),
+  ]);
+  stalePrices.sort();
 
   const state: State = {
     now,
@@ -89,7 +111,7 @@ export async function readVault(vault: string): Promise<VaultSnapshot> {
       maxDeployBps: config.max_deploy_bps, minHaircutBps: config.min_haircut_bps,
     },
   };
-  return { vault, config, breaker, adapters, requiredOnChain: required.value, requiredError: required.error, obligations, state, stalePrices };
+  return { vault, config, breaker, adapters, requiredOnChain: required.value, requiredError: required.error, obligations, state, stalePrices, ownerUsdc };
 }
 
 const ERRORS: Record<number, string> = { 4: "PriceUnavailable", 5: "StalePrice", 18: "MathOverflow" };

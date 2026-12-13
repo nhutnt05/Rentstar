@@ -3,6 +3,7 @@
 // pay() sent that month's USDC to the escrow (paid_count + Paid event tx); approved / released =
 // the escrow contract's milestone flags (read on-chain via /api/escrows). The owner (approver and
 // release signer) can approve + release a funded month: two wallet signatures.
+import Link from "next/link";
 import { useState } from "react";
 import { AmountUsdc } from "@/components/Amount";
 import { AddressLink, TxLink } from "@/components/TxLink";
@@ -107,7 +108,11 @@ function EscrowTable({
       aside={<span className="rounded-md bg-gold-500/15 px-2 py-0.5 text-xs font-medium text-gold-300">Testnet</span>}
     >
       <p className="text-sm text-slate-300">
-        Escrow <AddressLink address={e.contractId} /> → landlord <AddressLink address={e.receiver} /> · balance{" "}
+        Escrow <AddressLink address={e.contractId} /> → landlord <AddressLink address={e.receiver} /> (
+        <Link href={`/landlord/${e.contractId}`} className="text-gold-300 hover:underline">
+          landlord&apos;s view
+        </Link>
+        ) · balance{" "}
         {e.balance === null ? "unknown" : <AmountUsdc value={BigInt(e.balance)} />}
         {deposit && (
           <>

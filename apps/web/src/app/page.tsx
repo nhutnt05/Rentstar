@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { StarMark } from "@/components/Logo";
+import { OnTheRecord } from "@/components/landing/OnTheRecord";
+import { RentCalculator } from "@/components/landing/RentCalculator";
 
 // Landing (docs/04 "/"). The hero is a rent receipt: the one picture of what Rentstar does —
 // months already paid carry the PAID stamp, the next ones are held liquid, the rest earn yield.
@@ -116,6 +118,12 @@ export default function Home() {
         </div>
         <Receipt />
       </section>
+
+      <section id="try" className="mx-auto max-w-6xl px-6 pb-4">
+        <RentCalculator />
+      </section>
+
+      <OnTheRecord />
 
       <section className="mx-auto max-w-6xl px-6">
         <div className="grid gap-10 border-t border-navy-800 pt-12 sm:grid-cols-3">

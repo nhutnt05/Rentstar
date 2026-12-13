@@ -18,6 +18,7 @@ import { paidRows, topUpNeeded } from "./derive";
 import { DemoPanel } from "./DemoPanel";
 import { EscrowCard } from "./EscrowCard";
 import { FxCard } from "./FxCard";
+import { JudgeTour } from "./JudgeTour";
 import { LadderTimeline } from "./LadderTimeline";
 import { ProposalPanel } from "./ProposalPanel";
 import { ReserveGauge } from "./ReserveGauge";
@@ -124,14 +125,24 @@ export function Dashboard() {
 
       {s ? (
         <div className="grid gap-5 lg:grid-cols-2">
-          <RunwayCard s={s} />
-          <ReserveGauge s={s} />
+          {demo.data?.enabled && s.vault === s.vaults.main && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gold-400/30 bg-gold-400/5 px-4 py-3 lg:col-span-2">
+              <p className="text-sm text-slate-200">
+                New here? Five steps show a currency shock, an on-time payment and its public receipt.
+              </p>
+              <JudgeTour onDone={reloadAll} />
+            </div>
+          )}
+          <div id="tour-summary" className="grid scroll-mt-24 gap-5 lg:col-span-2 lg:grid-cols-2">
+            <RunwayCard s={s} />
+            <ReserveGauge s={s} />
+          </div>
           {demo.data?.enabled && s.vault === s.vaults.main && (
             <div className="lg:col-span-2">
               <DemoPanel poolPaused={demo.data.poolPaused ?? null} onDone={reloadAll} />
             </div>
           )}
-          <div className="lg:col-span-2">
+          <div id="tour-ladder" className="scroll-mt-24 lg:col-span-2">
             <LadderTimeline s={s} paid={paidRows(events, s)} />
           </div>
           <EscrowCard s={s} events={events} version={version} onDone={reloadAll} />
@@ -156,7 +167,7 @@ export function Dashboard() {
               <SkeletonCard title="FX rates" lines={2} />
             )}
           </div>
-          <div className="lg:col-span-2">
+          <div id="tour-activity" className="scroll-mt-24 lg:col-span-2">
             {activity.data ? (
               <ActivityFeed a={activity.data} now={activity.updatedAt ?? 0} />
             ) : activity.error ? (

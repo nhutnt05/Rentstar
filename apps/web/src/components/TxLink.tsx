@@ -1,6 +1,7 @@
 const EXPLORER = "https://stellar.expert/explorer/testnet";
 
 export const txUrl = (hash: string): string => `${EXPLORER}/tx/${hash}`;
+export const addressUrl = (a: string): string => `${EXPLORER}/${a.startsWith("C") ? "contract" : "account"}/${a}`;
 
 /** Link to a transaction on stellar.expert (testnet). */
 export function TxLink({ hash, label, className = "" }: { hash: string; label?: string; className?: string }) {
