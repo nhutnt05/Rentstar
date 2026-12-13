@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { Banner, NotConnected, PageShell } from "@/components/AppChrome";
 import { SkeletonCard } from "@/components/dashboard/Card";
+import { PasskeySetup } from "@/components/PasskeyPanel";
 import { AddressLink } from "@/components/TxLink";
 import type { StateJson } from "@/lib/api";
 import { useReadOnlyParam } from "@/lib/readonly";
@@ -18,6 +19,7 @@ export function OwnerPage({ title, what, children }: { title: string; what: stri
   if (!w.address && !readOnly) return <PageShell title={title}><NotConnected onConnect={() => void w.connect()} what={what} /></PageShell>;
   return (
     <PageShell title={title}>
+      <PasskeySetup />
       {state.error && (
         <Banner tone="red">
           Could not read the vault: {state.error}.{" "}
@@ -27,7 +29,7 @@ export function OwnerPage({ title, what, children }: { title: string; what: stri
       {s && !w.address && (
         <Banner tone="slate">Read-only preview: forms and previews work, signing needs the owner&apos;s wallet.</Banner>
       )}
-      {s && w.address && !ctx.isOwner && (
+      {s && w.address && !ctx.isOwner && !w.passkey && (
         <Banner tone="amber">
           Only the vault owner can sign these actions. Connected: <AddressLink address={w.address!} />, owner:{" "}
           <AddressLink address={s.owner} />.

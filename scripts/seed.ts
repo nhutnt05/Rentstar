@@ -1,5 +1,6 @@
 // Demo seed (docs/06 "Demo seed"): Valentina deposits 180 USDC, 45,000 CLP x 6 monthly
-// from now + 10 days, pool seeded with 5 USDC interest. Never calls the faucet.
+// from now + 10 days, pool seeded with 5 USDC interest, relayer float 5 USDC (one passkey demo
+// top-up, apps/web /api/passkey/fund). Never calls the faucet.
 import { address, ROLES } from "./lib/env";
 import { fmtUsdc, send, USDC_UNIT, view } from "./lib/chain";
 import { readDeployments, writeDeployments } from "./lib/deployments";
@@ -7,7 +8,8 @@ import { readDeployments, writeDeployments } from "./lib/deployments";
 const DAY = 86_400n;
 const DEPOSIT = 180n * USDC_UNIT;
 const POOL_SEED = 5n * USDC_UNIT;
-const NEEDED = DEPOSIT + POOL_SEED; // 185 USDC
+const RELAYER_FLOAT = 5n * USDC_UNIT; // = DEMO_TOPUP (apps/web/src/lib/passkeyConfig.ts)
+const NEEDED = DEPOSIT + POOL_SEED + RELAYER_FLOAT; // 190 USDC
 
 async function main(): Promise<void> {
   const d = readDeployments();
@@ -50,6 +52,8 @@ async function main(): Promise<void> {
 
   // Interest seed: plain USDC transfer to the pool (pays accrued APY; sweep() returns the unused part).
   await send(usdc, "transfer", { from: admin, to: mockYield, amount: POOL_SEED }, "admin");
+  // Passkey demo faucet: the relayer sends DEMO_TOPUP to a new passkey account (once per account).
+  await send(usdc, "transfer", { from: admin, to: address("relayer"), amount: RELAYER_FLOAT }, "admin");
 
   const [liquid, required] = await Promise.all([
     view<bigint>(vault, "liquid"),

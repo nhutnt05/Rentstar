@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { PasskeyConnect } from "./PasskeyPanel";
 
 /** Page frame for /app/* screens: title row (+ optional right side) and stacked content. */
 export function PageShell({ title, header, children }: { title: string; header?: ReactNode; children: ReactNode }) {
@@ -44,7 +45,7 @@ export function NotConnected({
       <h2 className="mt-3 text-xl font-semibold text-white">Connect your wallet to {what}</h2>
       <p className="mx-auto mt-2 max-w-md text-slate-300">
         Rentstar reads your rent reserve, upcoming payments and FX rates from Stellar testnet. Use Freighter set to
-        Testnet.
+        Testnet, or a passkey (no extension: a smart account whose fees Rentstar pays).
       </p>
       <button
         onClick={onConnect}
@@ -52,6 +53,7 @@ export function NotConnected({
       >
         Connect wallet
       </button>
+      <PasskeyConnect />
       {onPreview && (
         <p className="mt-4">
           <button onClick={onPreview} className="text-sm text-gold-300 underline-offset-2 hover:underline">

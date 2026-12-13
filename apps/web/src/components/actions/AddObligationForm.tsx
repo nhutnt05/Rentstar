@@ -129,7 +129,8 @@ export function AddObligationForm({
               <button
                 type="button"
                 onClick={() => void createEscrow()}
-                disabled={!canSign || !checked.ok || !row || !depositOk || esc.status === "pending"}
+                disabled={!canSign || Boolean(w.passkey) || !checked.ok || !row || !depositOk || esc.status === "pending"}
+                title={w.passkey ? "Trustless Work escrows need a Freighter (G-address) owner" : undefined}
                 className="rounded-full border border-gold-400 px-4 py-2 font-semibold text-gold-300 hover:bg-gold-400/10 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {esc.status === "pending" ? "Creating escrow…" : "Create escrow for landlord"}

@@ -21,6 +21,8 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {
+    // See src/lib/shims/creit-tech-swk.ts (smart-account-kit -> @metamask/connect-stellar import).
+    resolveAlias: { "@creit.tech/stellar-wallets-kit": "./src/lib/shims/creit-tech-swk.ts" },
     rules: {
       "*.css": {
         loaders: ["@tailwindcss/turbopack"],

@@ -28,6 +28,7 @@
     "./deployments": "./lib/deployments.ts",
     "./demo": "./demo.ts",
     "./agent": "./agent.ts",
-    "./tw": "./tw.ts"
+    "./tw": "./tw.ts",
+    "./lib/env": "./lib/env.ts"
   }
 }

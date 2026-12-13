@@ -4,6 +4,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Banner, NotConnected, PageShell } from "@/components/AppChrome";
+import { PasskeySetup } from "@/components/PasskeyPanel";
 import { AddressLink } from "@/components/TxLink";
 import { useApi, type OracleRowJson, type StateJson } from "@/lib/api";
 import type { ActivityJson } from "@/lib/activity";
@@ -72,6 +73,7 @@ export function Dashboard() {
         )
       }
     >
+      <PasskeySetup />
       {state.error && (
         <Banner tone="red">
           Could not read the vault: {state.error}.{s ? " Showing the last data loaded." : ""}{" "}

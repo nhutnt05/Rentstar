@@ -34,7 +34,7 @@ export function EscrowCard({ s, events, version, onDone }: { s: StateJson; event
   }
   if (!data.data) return null; // no skeleton: most vaults have no escrow payee
   if (backed.length === 0) return null;
-  const canSign = Boolean(w.address && w.address === s.owner && w.kit && !w.wrongNetwork);
+  const canSign = Boolean(w.address && w.address === s.owner && w.kit && !w.passkey && !w.wrongNetwork); // TW needs a G-address source: Freighter only
   const paidTx = new Map<string, string>();
   for (const e of events) {
     if (e.name !== "Paid") continue;

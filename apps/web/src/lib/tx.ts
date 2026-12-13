@@ -2,6 +2,7 @@
 // Owner actions signed in the browser wallet (docs/04: deposit, withdraw, add obligation).
 // Flow (SDK 17 contract.Client): build = simulate; signAndSend() throws SimulationFailed before the
 // wallet is asked to sign if the contract would revert, so a refused action costs no fee.
+import type { contract } from "@stellar/stellar-sdk";
 import { Client as Vault, Error as VaultErrors } from "rentstar-vault";
 import { TESTNET_PASSPHRASE } from "./wallet";
 
@@ -9,6 +10,11 @@ import { TESTNET_PASSPHRASE } from "./wallet";
 export const BROWSER_RPC_URL = process.env.NEXT_PUBLIC_TESTNET_RPC_URL?.trim() || "https://soroban-testnet.stellar.org";
 
 type Kit = typeof import("@creit-tech/stellar-wallets-kit/sdk").StellarWalletsKit;
+
+/** Vault client for a passkey owner: simulates with the relayer as source; the sponsor route pays. */
+export function passkeyWriter(vault: string, relayer: string): Vault {
+  return new Vault({ contractId: vault, networkPassphrase: TESTNET_PASSPHRASE, rpcUrl: BROWSER_RPC_URL, publicKey: relayer });
+}
 
 export function vaultWriter(vault: string, address: string, kit: Kit): Vault {
   return new Vault({
@@ -91,13 +97,19 @@ export function toTxError(e: unknown, action: Action): TxError {
   );
 }
 
-/** Simulate, sign in the wallet, send, wait. Resolves with the tx hash and the return value. */
-export async function runTx<T>(
-  action: Action,
-  build: () => Promise<{ signAndSend: () => Promise<{ result: T; sendTransactionResponse?: { hash: string } }> }>,
-): Promise<TxOk<T>> {
+/** Built call as runTx needs it (an AssembledTransaction). */
+export type Built<T> = { signAndSend: () => Promise<{ result: T; sendTransactionResponse?: { hash: string } }> };
+/** Passkey path: sign the auth entries and submit through the sponsor route (lib/wallet.tsx). */
+export type Submit = <T>(tx: contract.AssembledTransaction<T>) => Promise<TxOk<T>>;
+
+/**
+ * Simulate, sign in the wallet, send, wait. Resolves with the tx hash and the return value.
+ * With `submit` (passkey account), the built call is handed to it instead of signAndSend().
+ */
+export async function runTx<T>(action: Action, build: () => Promise<Built<T>>, submit?: Submit): Promise<TxOk<T>> {
   try {
     const tx = await build();
+    if (submit) return await submit(tx as unknown as contract.AssembledTransaction<T>);
     const sent = await tx.signAndSend();
     return { hash: sent.sendTransactionResponse?.hash ?? "", result: sent.result };
   } catch (e) {

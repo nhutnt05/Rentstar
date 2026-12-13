@@ -111,7 +111,8 @@ function ProposalCard({
 }) {
   const w = useWallet();
   const [step, setStep] = useState<Step>({ s: "idle" });
-  const isOwner = w.address !== null && w.address === owner;
+  // SEP-53 message signing needs Freighter (a passkey smart account has no ed25519 key).
+  const isOwner = w.address !== null && w.address === owner && !w.passkey;
   const busy = step.s === "signing" || step.s === "submitting";
   const e = p.explanation;
 

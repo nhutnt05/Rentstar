@@ -2,11 +2,32 @@
 // Wallet state via Stellar Wallets Kit 2.8 (JSR @creit-tech/stellar-wallets-kit). TESTNET only.
 // API checked against the installed typings (_dist/sdk/kit.d.ts): static init / authModal /
 // getAddress / getNetwork / disconnect / on(STATE_UPDATED). Freighter is the kit's Varial module.
+// Alternative: a passkey smart account (smart-account-kit, lib/passkeyCore.ts; DEMO, UNAUDITED).
+// Then `address` is the smart account's C-address and `passkey` is set; fees are paid by our
+// server's relayer key (POST /api/passkey/sponsor).
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import type { contract } from "@stellar/stellar-sdk";
+import type { SmartAccountKit } from "smart-account-kit";
+import { createAccount, makeKit, sponsorAssembled } from "./passkeyCore";
 
 export const TESTNET_PASSPHRASE = "Test SDF Network ; September 2015";
 
 type Kit = typeof import("@creit-tech/stellar-wallets-kit/sdk").StellarWalletsKit;
+
+/** Public RPC for the browser (same default as lib/tx.ts; server variables never reach the client). */
+const RPC = process.env.NEXT_PUBLIC_TESTNET_RPC_URL?.trim() || "https://soroban-testnet.stellar.org";
+
+export interface PasskeySession {
+  contractId: string;
+  /** Rentstar vault created for this account (POST /api/passkey/vault), or null. */
+  vault: string | null;
+  /** Hash of the demo USDC top-up, or null. */
+  funded: string | null;
+  /** Relayer public key: simulation source for vault calls (its fee is paid server-side). */
+  relayer: string;
+  /** Sign the smart account's auth entries with the passkey and submit through the sponsor route. */
+  submit: <T>(tx: contract.AssembledTransaction<T>) => Promise<{ hash: string; result: T }>;
+}
 
 interface WalletState {
   ready: boolean;
@@ -18,15 +39,81 @@ interface WalletState {
   connect: () => Promise<void>;
   disconnect: () => Promise<void>;
   kit: Kit | null;
+  passkey: PasskeySession | null;
+  /** "create": new passkey + smart account; "signin": pick an existing passkey. */
+  connectPasskey: (mode: "create" | "signin") => Promise<void>;
+  /** Re-reads the passkey account's vault / top-up from the server. */
+  refreshPasskey: () => Promise<void>;
+  busy: boolean;
 }
 
 const Ctx = createContext<WalletState | null>(null);
+
+/** One passkey kit per tab, created on first use (browser only). */
+let pkKitInstance: SmartAccountKit | null = null;
+async function getPkKit(): Promise<SmartAccountKit> {
+  if (!pkKitInstance) {
+    const { LocalStorageAdapter } = await import("smart-account-kit");
+    pkKitInstance = await makeKit(window.location.origin, {
+      rpcUrl: RPC,
+      networkPassphrase: TESTNET_PASSPHRASE,
+      storage: new LocalStorageAdapter(),
+    });
+  }
+  return pkKitInstance;
+}
 
 export function WalletProvider({ children }: { children: ReactNode }) {
   const [kit, setKit] = useState<Kit | null>(null);
   const [address, setAddress] = useState<string | null>(null);
   const [networkPassphrase, setNetworkPassphrase] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [pk, setPk] = useState<Omit<PasskeySession, "submit"> | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const loadPasskey = useCallback(async (contractId: string) => {
+    const r = await fetch(`/api/passkey/vault?owner=${contractId}`);
+    const j = (await r.json()) as { vault: string | null; funded: string | null; relayer: string };
+    setPk({ contractId, vault: j.vault, funded: j.funded, relayer: j.relayer });
+  }, []);
+
+  // Silent restore of a stored passkey session (kit docs: "No options: Silent restore from storage").
+  useEffect(() => {
+    if (typeof window === "undefined" || !localStorage.getItem("smart-account-kit:session") /* LOCALSTORAGE_SESSION_KEY */) return;
+    (async () => {
+      const k = await getPkKit();
+      const r = await k.connectWallet();
+      if (r) await loadPasskey(r.contractId);
+    })().catch(() => {
+      /* no stored session */
+    });
+  }, [loadPasskey]);
+
+  const connectPasskey = useCallback(
+    async (mode: "create" | "signin") => {
+      setError(null);
+      setBusy(true);
+      try {
+        const k = await getPkKit();
+        if (mode === "create") {
+          const { contractId } = await createAccount(k, `Rentstar tenant ${new Date().toISOString().slice(0, 10)}`);
+          await loadPasskey(contractId);
+        } else {
+          const r = await k.connectWallet({ prompt: true });
+          if (r) await loadPasskey(r.contractId);
+        }
+      } catch (e) {
+        setError(`Passkey: ${String((e as { message?: string })?.message ?? e)}`);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [loadPasskey],
+  );
+
+  const refreshPasskey = useCallback(async () => {
+    if (pk) await loadPasskey(pk.contractId);
+  }, [pk, loadPasskey]);
 
   const refreshNetwork = useCallback(async (k: Kit) => {
     try {
@@ -86,24 +173,47 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   }, [kit, refreshNetwork]);
 
   const disconnect = useCallback(async () => {
+    if (pk) {
+      await pkKitInstance?.disconnect();
+      setPk(null);
+      return;
+    }
     if (!kit) return;
     await kit.disconnect();
     setAddress(null);
     setNetworkPassphrase(null);
-  }, [kit]);
+  }, [kit, pk]);
+
+  const passkey = useMemo<PasskeySession | null>(
+    () =>
+      pk && {
+        ...pk,
+        submit: async <T,>(tx: contract.AssembledTransaction<T>) => {
+          const k = await getPkKit();
+          const { hash } = await sponsorAssembled(k, tx);
+          // The kit's result carries the hash only; the return value is the simulated one.
+          return { hash, result: tx.result };
+        },
+      },
+    [pk],
+  );
 
   const value = useMemo<WalletState>(
     () => ({
       ready: kit !== null,
-      address,
-      networkPassphrase,
-      wrongNetwork: address !== null && networkPassphrase !== null && networkPassphrase !== TESTNET_PASSPHRASE,
+      address: passkey ? passkey.contractId : address,
+      networkPassphrase: passkey ? TESTNET_PASSPHRASE : networkPassphrase,
+      wrongNetwork: !passkey && address !== null && networkPassphrase !== null && networkPassphrase !== TESTNET_PASSPHRASE,
       error,
       connect,
       disconnect,
       kit,
+      passkey,
+      connectPasskey,
+      refreshPasskey,
+      busy,
     }),
-    [kit, address, networkPassphrase, error, connect, disconnect],
+    [kit, address, networkPassphrase, error, connect, disconnect, passkey, connectPasskey, refreshPasskey, busy],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
