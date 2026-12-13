@@ -11,7 +11,7 @@ import { relayOnce } from "./relayer";
 const WASM_DIR = resolve(ROOT, "contracts/target/wasm32v1-none/release");
 const DAY = 86_400n;
 
-function deployWasm(name: string): string {
+export function deployWasm(name: string): string {
   const id = stellar([
     "contract", "deploy",
     "--wasm", resolve(WASM_DIR, `${name}.wasm`),

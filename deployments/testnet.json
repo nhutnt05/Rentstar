@@ -25,5 +25,10 @@
     "obligationId": 0,
     "firstDue": 1797954847,
     "seededAt": "2026-12-12T15:54:18.994Z"
+  },
+  "trVault": {
+    "vault": "CB24OWGSDIZJFGNXOJS6DEVOVAYSQXUZFKAO3IA3AI2P4IHWEMDXOMXU",
+    "obligationId": 0,
+    "createdAt": "2026-12-13T09:16:22.060Z"
   }
 }

@@ -9,6 +9,7 @@ import { useApi, type OracleRowJson, type StateJson } from "@/lib/api";
 import type { ActivityJson } from "@/lib/activity";
 import { formatDate, formatDateTime, formatUsdc } from "@/lib/format";
 import { useReadOnlyParam } from "@/lib/readonly";
+import { switchVault } from "@/lib/vaultParam";
 import { useWallet } from "@/lib/wallet";
 import { ActivityFeed } from "./ActivityFeed";
 import { SkeletonBlock, SkeletonCard } from "./Card";
@@ -87,6 +88,14 @@ export function Dashboard() {
           This wallet is not the owner of this vault (owner <AddressLink address={s.owner} />). Read-only view.
         </Banner>
       )}
+      {s && !s.policy.yieldEnabled && (
+        <Banner tone="slate">
+          <span aria-hidden>🇹🇷 </span>
+          <b>Yield off in TR mode (interest-like returns restricted).</b> This vault was created with{" "}
+          <code>yield_enabled = false</code>: the contract refuses every deploy to yield (<code>YieldDisabled</code>), so all
+          USDC stays liquid. Rent is indexed per contract year (TRY, +31.13% = the legal cap for Dec 2026).
+        </Banner>
+      )}
       {s && s.stalePrices.length > 0 && (
         <Banner tone="amber">
           <span aria-hidden>⚠ </span>Oracle price stale for {s.stalePrices.join(", ")}: the contract will refuse pay() and
@@ -115,7 +124,7 @@ export function Dashboard() {
         <div className="grid gap-5 lg:grid-cols-2">
           <RunwayCard s={s} />
           <ReserveGauge s={s} />
-          {demo.data?.enabled && (
+          {demo.data?.enabled && s.vault === s.vaults.main && (
             <div className="lg:col-span-2">
               <DemoPanel poolPaused={demo.data.poolPaused ?? null} onDone={reloadAll} />
             </div>
@@ -176,6 +185,15 @@ function VaultHeader({ s, updatedAt, loading, onRefresh }: { s: StateJson; updat
         Copy
       </button>
       <span className="rounded-md bg-gold-500/15 px-2 py-0.5 text-xs font-semibold text-gold-300">TESTNET</span>
+      {!s.policy.yieldEnabled && <span className="rounded-md bg-navy-700 px-2 py-0.5 text-xs font-semibold text-slate-200">TR MODE · YIELD OFF</span>}
+      {s.vaults.tr && (
+        <button
+          onClick={() => switchVault(s.vault === s.vaults.tr ? s.vaults.main : s.vaults.tr!)}
+          className="rounded-full border border-gold-400 px-3 py-0.5 text-xs font-semibold text-gold-300 hover:bg-gold-400/10"
+        >
+          {s.vault === s.vaults.tr ? "← Chile vault" : "Türkiye mode →"}
+        </button>
+      )}
       {s.demoMode && <span className="rounded-md bg-navy-700 px-2 py-0.5 text-xs font-semibold text-slate-200">DEMO MODE</span>}
       {s.breaker && <span className="rounded-md bg-short/15 px-2 py-0.5 text-xs font-semibold text-red-200">✕ BREAKER ON</span>}
       <span className="text-xs text-slate-400" title={`Vault clock: ${formatDateTime(s.now)}`}>

@@ -18,6 +18,7 @@ export async function GET(request: NextRequest) {
       network: "testnet",
       vault,
       contracts: { ...d.contracts, usdc: d.usdc },
+      vaults: { main: d.contracts.vault, tr: d.trVault?.vault ?? null },
       demoMode: s.config.demo_mode,
       now: st.now,
       owner: s.config.owner,

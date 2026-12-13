@@ -1,7 +1,7 @@
 // Pure validation + preview for the "Add obligation" form (tested). Limits mirror
 // contracts/vault/src/types.rs; the contract re-checks everything (InvalidObligation).
 import { StrKey } from "@stellar/stellar-sdk";
-import { applyBpsUp, occurrences, requiredReserve, toUsdc, type Obligation, type PriceInfo, type State } from "@rentstar/engine";
+import { applyBpsUp, contractYears, occurrences, requiredReserve, toUsdc, type Obligation, type PriceInfo, type State } from "@rentstar/engine";
 import { parseDecimal } from "@/lib/format";
 
 export const DAY = 86_400n;
@@ -104,7 +104,12 @@ export interface Preview {
   liquid: bigint;
   /** max(0, requiredAfter − liquid): USDC to deposit (or recall) to stay covered. */
   shortfall: bigint;
+  /** First payment in contract year 2 (indexed once), null if none or no indexation. */
+  firstIndexed: { k: number; due: bigint; usdc: bigint } | null;
 }
+
+/** Türkiye legal rent-increase cap for Dec 2026: 12-month CPI average (docs/00 §1). */
+export const TR_CAP_PERCENT = "31.13";
 
 /** Engine preview of the new obligation against the vault state (same integer math as the contract). */
 export function preview(args: AddArgs, state: State, price: PriceInfo): Preview {
@@ -124,6 +129,7 @@ export function preview(args: AddArgs, state: State, price: PriceInfo): Preview 
   const firstUsdc = toUsdc(args.amount_local, args.local_decimals, price.price, price.decimals);
   const all = occurrences(o, 0n, args.first_due + args.interval_secs * BigInt(args.count), price);
   const totalUsdc = all.reduce((a, x) => a + x.usdc, 0n);
+  const later = args.indexation_bps > 0 ? all.find((x) => contractYears(o, x.due) === 1) : undefined;
   const after: State = { ...state, obligations: [...state.obligations, o], prices: { ...state.prices, [args.currency]: price } };
   const requiredBefore = requiredReserve(state);
   const requiredAfter = requiredReserve(after);
@@ -136,5 +142,6 @@ export function preview(args: AddArgs, state: State, price: PriceInfo): Preview 
     requiredAfter,
     liquid: state.liquid,
     shortfall,
+    firstIndexed: later ? { k: later.k, due: later.due, usdc: later.usdc } : null,
   };
 }

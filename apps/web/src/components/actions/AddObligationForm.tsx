@@ -15,7 +15,7 @@ import { Card } from "@/components/dashboard/Card";
 import type { OracleRowJson, StateJson } from "@/lib/api";
 import { toEngineState } from "@/lib/engineState";
 import { formatDate, formatDateTime, formatFx, parseDecimal } from "@/lib/format";
-import { checkForm, LOCAL_DECIMALS, MAX_COUNT, preview, unixToDate, type FormInput } from "./obligationForm";
+import { checkForm, LOCAL_DECIMALS, MAX_COUNT, preview, TR_CAP_PERCENT, unixToDate, type FormInput } from "./obligationForm";
 import { TxResult } from "./TxResult";
 import { useTx } from "./useOwnerVault";
 import type { Client as Vault } from "rentstar-vault";
@@ -185,8 +185,20 @@ export function AddObligationForm({
           </div>
         </Field>
 
-        <Field label="Yearly indexation % (optional, TR)" id="indexation" error={err("indexation")}>
-          <input id="indexation" inputMode="decimal" className={`${input} tabular-nums`} placeholder="0" value={f.indexation} onChange={(e) => set("indexation", e.target.value)} />
+        <Field
+          label="Yearly indexation % (optional, TR)"
+          id="indexation"
+          error={err("indexation")}
+          hint={f.currency === "TRY" ? `Türkiye: legal yearly rent-increase cap = ${TR_CAP_PERCENT}% (12-month CPI average, Dec 2026). Applied once per contract year.` : "Applied once per contract year, rounded up."}
+        >
+          <div className="flex gap-2">
+            <input id="indexation" inputMode="decimal" className={`${input} tabular-nums`} placeholder="0" value={f.indexation} onChange={(e) => set("indexation", e.target.value)} />
+            {f.currency === "TRY" && f.indexation !== TR_CAP_PERCENT && (
+              <button type="button" onClick={() => set("indexation", TR_CAP_PERCENT)} className="shrink-0 rounded-lg border border-navy-700 px-3 text-xs text-gold-300 hover:border-gold-400">
+                Use {TR_CAP_PERCENT}%
+              </button>
+            )}
+          </div>
         </Field>
 
         <Field label="Memo (optional, ≤ 64 bytes)" id="memo" error={err("memo")}>
@@ -290,6 +302,15 @@ function PreviewBox({
               </dd>
             </div>
           </dl>
+          {pv.firstIndexed && (
+            <p className="mt-3 text-slate-300">
+              Payment {pv.firstIndexed.k + 1} ({formatDate(pv.firstIndexed.due)}, contract year 2, indexed):{" "}
+              <b className="text-white">
+                <AmountUsdc value={pv.firstIndexed.usdc} rounding="ceil" />
+              </b>{" "}
+              vs <AmountUsdc value={pv.firstUsdc} rounding="ceil" /> today (same rate).
+            </p>
+          )}
           <p className="mt-3 text-slate-300">
             Required reserve: <AmountUsdc value={pv.requiredBefore} rounding="ceil" /> →{" "}
             <b className="text-white">

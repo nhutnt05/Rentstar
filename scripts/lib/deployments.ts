@@ -39,6 +39,8 @@ export interface Deployments {
   /** Currencies the PriceAdapter reads from another source than the mock (currency -> oracle id). */
   currencySources?: Record<string, string>;
   seed?: { obligationId: number; firstDue: number; seededAt: string };
+  /** Türkiye-mode vault (yield_enabled=false, TRY rent with +31.13 % yearly indexation), written by tr.ts. */
+  trVault?: { vault: string; obligationId: number; createdAt: string };
 }
 
 export function readDeployments(): Deployments | null {

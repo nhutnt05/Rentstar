@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { requiredReserve, toUsdc, type State } from "@rentstar/engine";
+import { indexAmount, requiredReserve, toUsdc, type State } from "@rentstar/engine";
 import { checkForm, dateToUnix, MONTH_SECS, preview, unixToDate, type FormInput } from "./obligationForm";
 
 const VAULT = "CCVKCPMAI37PNBZOZNG3U5B2BE4DRIQWHWA276UJNFVR3UVEPSL3BZ5B";
@@ -58,5 +58,21 @@ describe("preview", () => {
     expect(p.requiredAfter).toBe(p.firstReserve);
     expect(p.requiredAfter).toBe(requiredReserve({ ...state, obligations: [{ id: 0, currency: "CLP", amountLocal: 45_000n, localDecimals: 0, firstDue: NOW + 864_000n, intervalSecs: MONTH_SECS, count: 6, paidCount: 0, indexationBps: 0, createdAt: NOW }], prices: { CLP } }));
     expect(p.shortfall).toBe(p.requiredAfter > state.liquid ? p.requiredAfter - state.liquid : 0n);
+  });
+
+  it("TR mode: 500.00 TRY × 14 at +31.13 %: payment 14 is the first in year 2, +31.13 % (ceil) in local terms", () => {
+    const TRY = { price: 1_959_093_916_143n, decimals: 14, timestamp: NOW }; // ≈51.0 TRY/USD (docs/07 #3)
+    const r = checkForm({ ...ok, currency: "TRY", amount: "500.00", count: "14", indexation: "31.13" }, ctx);
+    if (!r.ok) throw new Error("form");
+    const p = preview(r.args, state, TRY);
+    expect(p.firstIndexed?.k).toBe(13); // 13 × 30 d = 390 d ≥ 1 contract year
+    expect(indexAmount(50_000n, 3113, 1)).toBe(65_565n); // 500.00 × 1.3113 = 655.65 TRY
+    expect(p.firstIndexed?.usdc).toBe(toUsdc(65_565n, 2, TRY.price, 14));
+    expect(p.totalUsdc).toBe(toUsdc(50_000n, 2, TRY.price, 14) * 13n + toUsdc(65_565n, 2, TRY.price, 14));
+  });
+  it("no indexation -> no indexed payment shown", () => {
+    const r = checkForm({ ...ok, count: "14" }, ctx);
+    if (!r.ok) throw new Error("form");
+    expect(preview(r.args, state, CLP).firstIndexed).toBeNull();
   });
 });

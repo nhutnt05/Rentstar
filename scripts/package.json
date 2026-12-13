@@ -13,7 +13,8 @@
     "relayer": "tsx --env-file-if-exists=../.env relayer.ts",
     "keeper": "tsx --env-file-if-exists=../.env keeper.ts",
     "e2e": "tsx --env-file-if-exists=../.env e2e.ts",
-    "tw": "tsx --env-file-if-exists=../.env tw.ts"
+    "tw": "tsx --env-file-if-exists=../.env tw.ts",
+    "tr:setup": "tsx --env-file-if-exists=../.env tr.ts"
   },
   "dependencies": {
     "@stellar/stellar-sdk": "17.5.0",

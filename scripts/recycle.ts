@@ -31,6 +31,35 @@ async function step(label: string, fn: () => Promise<unknown>): Promise<void> {
   }
 }
 
+/** Recall from every adapter, cancel our obligations, withdraw all liquid to the owner (tenant). */
+async function drainVault(vault: string, tenant: string): Promise<void>{
+  console.log(`vault ${vault}`);
+  const adapters = await view<string[]>(vault, "adapters").catch(() => [] as string[]);
+  for (const a of adapters) {
+    await step(`recall from ${a}`, async () => {
+      const bal = await view<bigint>(a, "balance", { of: vault });
+      if (bal > 0n) await send(vault, "recall", { caller: tenant, adapter: a, amount: bal }, "tenant");
+    });
+  }
+  const ours = new Map<string, Role>(ROLES.map((r) => [address(r), r]));
+  const obligations = await view<ObligationView[]>(vault, "obligations").catch(() => [] as ObligationView[]);
+  for (const o of obligations) {
+    const payee = ours.get(o.payee);
+    if (statusTag(o.status) !== "Active" || !payee) continue;
+    const cosigners = payee === "tenant" ? [] : [payee];
+    await step(`cancel obligation #${o.id}`, () => send(vault, "cancel_obligation", { id: o.id }, "tenant", cosigners));
+  }
+  // An obligation paid to a Trustless Work escrow cannot be cancelled (the payee must co-sign and the
+  // escrow contract cannot), so its reserve stays: withdraw liquid − required_reserve then.
+  await step("vault withdraw all", async () => {
+    const liquid = await view<bigint>(vault, "liquid");
+    const required = await view<bigint>(vault, "required_reserve").catch(() => 0n);
+    const amount = liquid - required;
+    if (amount > 0n) await send(vault, "withdraw", { amount }, "tenant");
+    if (required > 0n) console.log(`  kept ${fmtUsdc(required)} USDC reserved for obligations we cannot cancel`);
+  });
+}
+
 /** Returns admin USDC after recycling. */
 export async function recycleAll(): Promise<bigint> {
   const t0 = Date.now();
@@ -49,26 +78,8 @@ export async function recycleAll(): Promise<bigint> {
       if (await view<boolean>(mockYield, "is_paused")) await poolAdmin(mockYield, "unpause");
     });
 
-    // 2. Old vault: recall all, cancel our obligations, withdraw everything.
-    const adapters = await view<string[]>(vault, "adapters").catch(() => [] as string[]);
-    for (const a of adapters) {
-      await step(`recall from ${a}`, async () => {
-        const bal = await view<bigint>(a, "balance", { of: vault });
-        if (bal > 0n) await send(vault, "recall", { caller: tenant, adapter: a, amount: bal }, "tenant");
-      });
-    }
-    const ours = new Map<string, Role>(ROLES.map((r) => [address(r), r]));
-    const obligations = await view<ObligationView[]>(vault, "obligations").catch(() => [] as ObligationView[]);
-    for (const o of obligations) {
-      const payee = ours.get(o.payee);
-      if (statusTag(o.status) !== "Active" || !payee) continue;
-      const cosigners = payee === "tenant" ? [] : [payee];
-      await step(`cancel obligation #${o.id}`, () => send(vault, "cancel_obligation", { id: o.id }, "tenant", cosigners));
-    }
-    await step("vault withdraw all", async () => {
-      const liquid = await view<bigint>(vault, "liquid");
-      if (liquid > 0n) await send(vault, "withdraw", { amount: liquid }, "tenant");
-    });
+    // 2. Old vaults (main + Türkiye mode): recall all, cancel our obligations, withdraw everything.
+    for (const v of [vault, d.trVault?.vault].filter((x): x is string => Boolean(x))) await drainVault(v, tenant);
 
     // 3. Old pool: sweep the unused interest seed to admin (mock-only, 02 §6).
     await step("pool sweep", () => poolAdmin(mockYield, "sweep"));

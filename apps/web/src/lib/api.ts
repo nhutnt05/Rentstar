@@ -2,6 +2,7 @@
 // Client-side shapes of /api/state and /api/oracle (bigint fields arrive as decimal strings,
 // see src/server/json.ts) and a small polling fetch hook. No data library: one hook is enough.
 import { useCallback, useEffect, useRef, useState } from "react";
+import { currentVault, withVault } from "./vaultParam";
 
 export type Big = string; // bigint as decimal string
 
@@ -52,6 +53,8 @@ export interface StateJson {
   /** Vault clock (includes the demo time offset), unix seconds. */
   now: Big;
   contracts: { vault: string; priceAdapter: string; mockOracle: string; mockYield: string; usdc: string };
+  /** Demo vaults: main (Chile, seeded) and Türkiye mode (yield off), null if not set up. */
+  vaults: { main: string; tr: string | null };
   owner: string;
   /** Owner's wallet USDC balance; null if unreadable. */
   ownerUsdc: Big | null;
@@ -119,7 +122,7 @@ export function useApi<T>(url: string, { enabled = true, refreshMs = 30_000 } = 
       inflight.current = ac;
       setLoading(true);
       try {
-        const res = await fetch(url, { signal: ac.signal, cache: "no-store" });
+        const res = await fetch(withVault(url, currentVault()), { signal: ac.signal, cache: "no-store" });
         const body = (await res.json()) as T & { error?: string };
         if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
         setData(body);

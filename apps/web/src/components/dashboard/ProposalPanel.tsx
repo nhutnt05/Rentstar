@@ -122,7 +122,7 @@ function ProposalCard({
       const message = approvalMessage({ vault, proposal: p.id, owner: w.address, issued: new Date().toISOString() });
       const { signedMessage } = await w.kit.signMessage(message, { address: w.address, networkPassphrase: w.networkPassphrase ?? undefined });
       setStep({ s: "submitting" });
-      const res = await fetch(`/api/proposals/${encodeURIComponent(p.id)}/approve`, {
+      const res = await fetch(`/api/proposals/${encodeURIComponent(p.id)}/approve?vault=${encodeURIComponent(vault)}`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ message, signature: signedMessage }),
