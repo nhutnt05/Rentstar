@@ -14,6 +14,7 @@ import { ActivityFeed } from "./ActivityFeed";
 import { SkeletonBlock, SkeletonCard } from "./Card";
 import { paidRows, topUpNeeded } from "./derive";
 import { DemoPanel } from "./DemoPanel";
+import { EscrowCard } from "./EscrowCard";
 import { FxCard } from "./FxCard";
 import { LadderTimeline } from "./LadderTimeline";
 import { ProposalPanel } from "./ProposalPanel";
@@ -122,6 +123,7 @@ export function Dashboard() {
           <div className="lg:col-span-2">
             <LadderTimeline s={s} paid={paidRows(events, s)} />
           </div>
+          <EscrowCard s={s} events={events} version={version} onDone={reloadAll} />
           <div className="lg:col-span-2">
             {stress.data ? (
               <StressTable stress={stress.data} s={s} />
