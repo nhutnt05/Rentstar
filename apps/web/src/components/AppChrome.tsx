@@ -6,7 +6,7 @@ export function PageShell({ title, header, children }: { title: string; header?:
   return (
     <main className="mx-auto w-full max-w-6xl flex-1 px-6 py-8">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-        <h1 className="text-2xl font-semibold text-white">{title}</h1>
+        <h1 className="font-display text-3xl font-semibold tracking-tight text-white">{title}</h1>
         {header}
       </div>
       <div className="space-y-4">{children}</div>
@@ -42,7 +42,7 @@ export function NotConnected({
       <p className="text-4xl" aria-hidden>
         ⭐
       </p>
-      <h2 className="mt-3 text-xl font-semibold text-white">Connect your wallet to {what}</h2>
+      <h2 className="mt-3 font-display text-2xl font-semibold text-white">Connect your wallet to {what}</h2>
       <p className="mx-auto mt-2 max-w-md text-slate-300">
         Rentstar reads your rent reserve, upcoming payments and FX rates from Stellar testnet. Use Freighter set to
         Testnet, or a passkey (no extension: a smart account whose fees Rentstar pays).

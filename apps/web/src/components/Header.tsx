@@ -10,12 +10,12 @@ const nav = [
 
 export function Header() {
   return (
-    <header className="border-b border-navy-800 bg-navy-900/80 backdrop-blur">
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-6 px-6 py-3">
+    <header className="relative z-30 border-b border-navy-800 bg-navy-900/80 backdrop-blur">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-6 py-3">
         <Link href="/" aria-label="Rentstar home">
           <Logo />
         </Link>
-        <nav className="hidden gap-5 text-sm text-slate-300 sm:flex">
+        <nav className="order-last flex w-full justify-center gap-5 text-sm text-slate-300 sm:order-none sm:w-auto">
           {nav.map((n) => (
             <Link key={n.href} href={n.href} className="hover:text-gold-300">
               {n.label}
@@ -23,7 +23,7 @@ export function Header() {
           ))}
         </nav>
         <div className="flex items-center gap-3">
-          <span className="rounded-md bg-gold-500/15 px-2 py-0.5 text-xs font-semibold tracking-wide text-gold-300">TESTNET</span>
+          <span className="rounded-full border border-gold-500/30 px-2.5 py-0.5 text-xs font-medium text-gold-300">Testnet</span>
           <WalletButton />
         </div>
       </div>

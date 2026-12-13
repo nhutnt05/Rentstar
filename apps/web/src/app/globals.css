@@ -20,11 +20,37 @@
   --color-ladder-liquid: #16a34a;
   --color-ladder-yield: #818cf8;
   --color-ladder-short: #ef4444;
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-figtree);
+  --font-display: var(--font-fraunces);
   --font-mono: var(--font-geist-mono);
 }
 
 body {
   background: var(--color-navy-950);
   color: #e8ecf6;
+}
+
+/* Headings: Fraunces at display optical size, a little soft. */
+.font-display {
+  font-variation-settings: "SOFT" 50;
+}
+
+/* Visible keyboard focus everywhere. */
+:focus-visible {
+  outline: 2px solid var(--color-gold-300);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* Receipt stamp lands once on page load (the one orchestrated motion). */
+@keyframes stamp-in {
+  0% { opacity: 0; transform: scale(1.8) rotate(-14deg); }
+  60% { opacity: 1; transform: scale(0.94) rotate(-7deg); }
+  100% { opacity: 1; transform: scale(1) rotate(-6deg); }
+}
+.stamp-in {
+  animation: stamp-in 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .stamp-in { animation: none; transform: rotate(-6deg); }
 }

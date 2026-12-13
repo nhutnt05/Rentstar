@@ -53,7 +53,7 @@ export function DemoPanel({ poolPaused, onDone }: { poolPaused: boolean | null; 
   }
 
   return (
-    <Card title="Demo controls" aside={<span className="rounded-md bg-navy-700 px-2 py-0.5 text-xs font-semibold text-slate-200">DEMO MODE</span>}>
+    <Card title="Demo controls" aside={<span className="rounded-md bg-navy-700 px-2 py-0.5 text-xs font-medium text-slate-200">Testnet only</span>}>
       <div className="flex flex-wrap gap-3">
         {acts.map((a) => (
           <button

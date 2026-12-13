@@ -1,64 +1,159 @@
 import Link from "next/link";
 import { StarMark } from "@/components/Logo";
 
-const bullets = [
-  { title: "Priced in pesos or lira", body: "Rent stays in CLP, TRY or ARS. Rentstar converts at the Reflector oracle price when it pays." },
-  { title: "Reserve enforced on-chain", body: "The next months of rent stay liquid. The contract rejects any withdrawal or yield move that would break it." },
-  { title: "Paid on time via escrow", body: "A keeper pays each month to the landlord, or into a Trustless Work escrow, and you get the receipt." },
+// Landing (docs/04 "/"). The hero is a rent receipt: the one picture of what Rentstar does —
+// months already paid carry the PAID stamp, the next ones are held liquid, the rest earn yield.
+// Figures are an illustrative example (seed lease, 2026-12-08 CLP rate, docs/06), labelled as such.
+
+type Row = { due: string; status: "paid" | "held" | "yield" };
+const rows: Row[] = [
+  { due: "Jan 10", status: "paid" },
+  { due: "Feb 9", status: "paid" },
+  { due: "Mar 11", status: "held" },
+  { due: "Apr 10", status: "yield" },
+  { due: "May 10", status: "yield" },
+  { due: "Jun 9", status: "yield" },
+];
+
+const statusText: Record<Row["status"], string> = {
+  paid: "",
+  held: "Held in reserve",
+  yield: "Earning yield",
+};
+
+function Receipt() {
+  return (
+    <figure
+      aria-label="Example rent receipt"
+      className="relative rounded-2xl bg-[#f7f3e8] p-6 text-navy-950 shadow-[0_30px_80px_-30px_rgba(240,199,94,0.35)] sm:p-8"
+    >
+      <div className="flex items-start justify-between gap-4 border-b border-dashed border-navy-950/25 pb-4">
+        <div>
+          <p className="font-display text-xl font-semibold">Rent, Santiago</p>
+          <p className="text-sm text-navy-950/70">45,000 CLP every month, paid from USDC</p>
+        </div>
+        <StarMark className="h-7 w-7 shrink-0 text-gold-600" />
+      </div>
+      <ol className="divide-y divide-navy-950/10">
+        {rows.map((r, i) => (
+          <li key={r.due} className="flex items-center justify-between gap-3 py-2.5">
+            <span className="w-16 text-sm text-navy-950/70">{r.due}</span>
+            <span className="flex-1 font-display text-lg tabular-nums">45,000 CLP</span>
+            {r.status === "paid" ? (
+              <span
+                className="stamp-in inline-block rounded border-2 border-[#1f7a46] px-2 text-xs leading-5 font-bold tracking-wider text-[#1f7a46]"
+                style={{ animationDelay: `${300 + i * 260}ms` }}
+              >
+                PAID ✓
+              </span>
+            ) : (
+              <span className={`text-xs ${r.status === "held" ? "font-semibold text-navy-900" : "text-navy-950/60"}`}>
+                {statusText[r.status]}
+              </span>
+            )}
+          </li>
+        ))}
+      </ol>
+      <figcaption className="mt-4 border-t border-dashed border-navy-950/25 pt-4 text-sm">
+        <p className="flex justify-between gap-3">
+          <span>Next 35 days kept liquid</span>
+          <span className="font-semibold tabular-nums">47.25 USDC</span>
+        </p>
+        <p className="mt-1 text-xs text-navy-950/60">Example at the Dec 8 CLP rate. The contract refuses any move below it.</p>
+      </figcaption>
+    </figure>
+  );
+}
+
+const promises = [
+  {
+    title: "Priced in your landlord's currency",
+    body: "Rent stays in pesos or lira. Rentstar converts at the Reflector oracle price on the day it pays.",
+  },
+  {
+    title: "The reserve is a rule, not a promise",
+    body: "The next payments stay liquid. The contract rejects any withdrawal or yield move that would break that.",
+  },
+  {
+    title: "Paid on time, with a receipt",
+    body: "A keeper pays each month to the landlord or into a Trustless Work escrow. Every payment links to its transaction.",
+  },
 ];
 
 const steps = [
-  "Deposit USDC into your vault",
-  "Register the rent: amount in local currency, monthly",
-  "The vault keeps the reserve liquid and can earn yield on the rest",
-  "Each month the rent is paid, never late, never partial",
+  { title: "Sign in", body: "With Freighter, or a passkey on your phone. No seed phrase needed." },
+  { title: "Deposit USDC", body: "Into a vault only you can withdraw from." },
+  { title: "Add your rent", body: "Amount in local currency, due date, number of months." },
+  { title: "Relax", body: "The reserve stays liquid, the rest earns yield, rent goes out on time." },
 ];
+
+const stack = ["Soroban smart contracts", "Reflector FX oracle", "Trustless Work escrow", "Passkey smart accounts", "Circle USDC"];
 
 export default function Home() {
   return (
     <main className="flex-1">
-      <section className="mx-auto max-w-6xl px-6 pb-16 pt-20">
-        <StarMark className="h-12 w-12 text-gold-400" />
-        <h1 className="mt-6 max-w-3xl text-4xl font-semibold leading-tight tracking-tight text-white sm:text-5xl">
-          Your rent, never late, never partial — <span className="text-gold-400">in any currency.</span>
-        </h1>
-        <p className="mt-5 max-w-2xl text-lg text-slate-300">
-          Rentstar is a vault on Stellar that holds your rent reserve in USDC, priced in your landlord&apos;s currency, with the
-          rules enforced by the contract.
-        </p>
-        <div className="mt-8 flex gap-3">
-          <Link href="/app" className="rounded-full bg-gold-400 px-6 py-3 font-semibold text-navy-950 hover:bg-gold-300">
-            Open the app
-          </Link>
-          <Link href="#how" className="rounded-full border border-navy-600 px-6 py-3 text-slate-200 hover:border-gold-400">
-            How it works
-          </Link>
+      <section className="mx-auto grid max-w-6xl items-center gap-12 px-6 pt-16 pb-20 lg:grid-cols-[1.1fr_0.9fr] lg:pt-24">
+        <div>
+          <h1 className="font-display text-5xl leading-[1.05] font-semibold tracking-tight text-white sm:text-6xl">
+            Rent that is never late, in any currency.
+          </h1>
+          <p className="mt-6 max-w-xl text-lg leading-relaxed text-slate-300">
+            Rentstar is a vault on Stellar. You keep USDC, your landlord is paid in pesos or lira, and the contract keeps the
+            next months of rent untouchable.
+          </p>
+          <div className="mt-9 flex flex-wrap items-center gap-3">
+            <Link
+              href="/app?readonly"
+              className="rounded-full bg-gold-400 px-6 py-3 font-semibold text-navy-950 hover:bg-gold-300"
+            >
+              See the live demo vault
+            </Link>
+            <Link href="/app" className="rounded-full border border-navy-600 px-6 py-3 text-slate-100 hover:border-gold-400">
+              Open my vault
+            </Link>
+          </div>
+          <p className="mt-4 text-sm text-slate-400">The demo is read-only and needs no wallet. Stellar testnet.</p>
+        </div>
+        <Receipt />
+      </section>
+
+      <section className="mx-auto max-w-6xl px-6">
+        <div className="grid gap-10 border-t border-navy-800 pt-12 sm:grid-cols-3">
+          {promises.map((p) => (
+            <div key={p.title}>
+              <h2 className="font-display text-xl font-medium text-gold-300">{p.title}</h2>
+              <p className="mt-3 leading-relaxed text-slate-300">{p.body}</p>
+            </div>
+          ))}
         </div>
       </section>
 
-      <section className="mx-auto grid max-w-6xl gap-4 px-6 sm:grid-cols-3">
-        {bullets.map((b) => (
-          <div key={b.title} className="rounded-2xl border border-navy-700 bg-navy-900 p-6">
-            <h2 className="font-semibold text-gold-300">{b.title}</h2>
-            <p className="mt-2 text-sm text-slate-300">{b.body}</p>
-          </div>
-        ))}
-      </section>
-
-      <section id="how" className="mx-auto max-w-6xl px-6 py-16">
-        <h2 className="text-2xl font-semibold text-white">How it works</h2>
-        <ol className="mt-6 grid gap-3 sm:grid-cols-4">
+      <section id="how" className="mx-auto max-w-6xl px-6 py-20">
+        <h2 className="font-display text-3xl font-medium text-white">Four steps, then it runs itself</h2>
+        <ol className="mt-10 grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
           {steps.map((s, i) => (
-            <li key={s} className="rounded-xl border border-navy-700 bg-navy-900 p-5">
-              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-gold-500/20 font-semibold text-gold-300">
+            <li key={s.title} className="relative pl-12">
+              <span className="absolute top-0 left-0 font-display text-3xl font-semibold text-gold-400/80" aria-hidden>
                 {i + 1}
               </span>
-              <p className="mt-3 text-sm text-slate-200">{s}</p>
+              <h3 className="font-semibold text-white">{s.title}</h3>
+              <p className="mt-1 text-sm leading-relaxed text-slate-300">{s.body}</p>
             </li>
           ))}
         </ol>
-        <p className="mt-6 text-xs text-slate-400">Stellar testnet demo. FX: mock mirroring Reflector mainnet.</p>
       </section>
+
+      <footer className="border-t border-navy-800">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-6 py-6 text-sm text-slate-400">
+          <span className="text-slate-300">Built on Stellar with</span>
+          {stack.map((s) => (
+            <span key={s}>{s}</span>
+          ))}
+          <span className="w-full text-xs text-slate-500">
+            Testnet demo. FX prices are a mock mirroring Reflector mainnet. Passkey accounts are demo, unaudited.
+          </span>
+        </div>
+      </footer>
     </main>
   );
 }

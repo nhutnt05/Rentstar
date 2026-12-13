@@ -19,7 +19,7 @@ export function RunwayCard({ s }: { s: StateJson }) {
       ) : (
         <>
           <p className="text-slate-300">Your rent is covered for</p>
-          <p className="mt-1 text-5xl font-semibold text-white">
+          <p className="mt-1 font-display text-6xl font-semibold tracking-tight text-white">
             {months < 1 ? "less than a month" : `${months} month${months === 1 ? "" : "s"}`}
           </p>
           <p className="mt-2 text-sm text-slate-400">

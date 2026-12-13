@@ -104,7 +104,7 @@ function EscrowTable({
   return (
     <Card
       title={`Rent escrow (Trustless Work) · obligation #${o.id}`}
-      aside={<span className="rounded-md bg-gold-500/15 px-2 py-0.5 text-xs font-semibold text-gold-300">TESTNET</span>}
+      aside={<span className="rounded-md bg-gold-500/15 px-2 py-0.5 text-xs font-medium text-gold-300">Testnet</span>}
     >
       <p className="text-sm text-slate-300">
         Escrow <AddressLink address={e.contractId} /> → landlord <AddressLink address={e.receiver} /> · balance{" "}

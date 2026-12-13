@@ -14,7 +14,7 @@ export function Card({
   return (
     <section className={`rounded-2xl border border-navy-800 bg-navy-900 p-5 ${className}`} aria-label={title}>
       <div className="mb-4 flex items-baseline justify-between gap-3">
-        <h2 className="text-sm font-semibold tracking-wide text-slate-300 uppercase">{title}</h2>
+        <h2 className="font-display text-lg font-medium text-white">{title}</h2>
         {aside}
       </div>
       {children}

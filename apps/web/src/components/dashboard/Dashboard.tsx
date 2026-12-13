@@ -136,6 +136,9 @@ export function Dashboard() {
           </div>
           <EscrowCard s={s} events={events} version={version} onDone={reloadAll} />
           <div className="lg:col-span-2">
+            <ProposalPanel readOnly={!w.address} version={version} onExecuted={reloadAll} />
+          </div>
+          <div className="lg:col-span-2">
             {stress.data ? (
               <StressTable stress={stress.data} s={s} />
             ) : stress.error ? (
@@ -143,9 +146,6 @@ export function Dashboard() {
             ) : (
               <SkeletonCard title="Stress test" lines={4} />
             )}
-          </div>
-          <div className="lg:col-span-2">
-            <ProposalPanel readOnly={!w.address} version={version} onExecuted={reloadAll} />
           </div>
           <div className="lg:col-span-2">
             {oracle.data ? (
@@ -186,18 +186,17 @@ function VaultHeader({ s, updatedAt, loading, onRefresh }: { s: StateJson; updat
       >
         Copy
       </button>
-      <span className="rounded-md bg-gold-500/15 px-2 py-0.5 text-xs font-semibold text-gold-300">TESTNET</span>
-      {!s.policy.yieldEnabled && <span className="rounded-md bg-navy-700 px-2 py-0.5 text-xs font-semibold text-slate-200">TR MODE · YIELD OFF</span>}
+      {!s.policy.yieldEnabled && <span className="rounded-md bg-navy-700 px-2 py-0.5 text-xs font-medium text-slate-200">Türkiye mode, yield off</span>}
       {s.vaults.tr && (
         <button
           onClick={() => switchVault(s.vault === s.vaults.tr ? s.vaults.main : s.vaults.tr!)}
           className="rounded-full border border-gold-400 px-3 py-0.5 text-xs font-semibold text-gold-300 hover:bg-gold-400/10"
         >
-          {s.vault === s.vaults.tr ? "← Chile vault" : "Türkiye mode →"}
+          {s.vault === s.vaults.tr ? "Back to the Chile vault" : "Try Türkiye mode"}
         </button>
       )}
-      {s.demoMode && <span className="rounded-md bg-navy-700 px-2 py-0.5 text-xs font-semibold text-slate-200">DEMO MODE</span>}
-      {s.breaker && <span className="rounded-md bg-short/15 px-2 py-0.5 text-xs font-semibold text-red-200">✕ BREAKER ON</span>}
+      {s.demoMode && <span className="rounded-md bg-navy-700 px-2 py-0.5 text-xs font-medium text-slate-200">Demo mode</span>}
+      {s.breaker && <span className="rounded-md bg-short/15 px-2 py-0.5 text-xs font-medium text-red-200">✕ Circuit breaker on</span>}
       <span className="text-xs text-slate-400" title={`Vault clock: ${formatDateTime(s.now)}`}>
         {updatedAt ? `Updated ${new Date(updatedAt).toLocaleTimeString("en-US", { hour12: false })}` : ""}
       </span>

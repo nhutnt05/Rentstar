@@ -1,32 +1,78 @@
 "use client";
+import { useEffect, useRef, useState } from "react";
 import { shortAddress, useWallet } from "@/lib/wallet";
-import { PasskeyConnect, UNAUDITED } from "./PasskeyPanel";
+import { UNAUDITED } from "./PasskeyPanel";
 
+/** One "Sign in" button; the menu offers Freighter (extension) or a passkey (smart account). */
 export function WalletButton() {
   const w = useWallet();
-  if (!w.address) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (box.current && !box.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  if (w.address) {
     return (
       <div className="flex items-center gap-2">
-      <PasskeyConnect compact />
-      <button
-        onClick={() => void w.connect()}
-        disabled={!w.ready}
-        className="rounded-full bg-gold-400 px-4 py-2 text-sm font-semibold text-navy-950 hover:bg-gold-300 disabled:opacity-50"
-      >
-        {w.ready ? "Connect wallet" : "Loading…"}
-      </button>
+        <span
+          className="flex items-center gap-1.5 rounded-full border border-navy-600 bg-navy-800 px-3 py-1.5 font-mono text-sm"
+          title={w.passkey ? `Passkey account (${UNAUDITED}) ${w.address}` : w.address}
+        >
+          {w.passkey && <span className="font-sans text-xs text-amber-200">Passkey</span>}
+          {shortAddress(w.address)}
+        </span>
+        <button onClick={() => void w.disconnect()} className="text-sm text-gold-300 hover:text-gold-400">
+          Sign out
+        </button>
       </div>
     );
   }
+
+  const choose = (f: () => Promise<void>) => () => {
+    setOpen(false);
+    void f();
+  };
+  const item = "block w-full rounded-lg px-3 py-2.5 text-left hover:bg-navy-800 focus-visible:bg-navy-800";
   return (
-    <div className="flex items-center gap-2">
-      <span className="rounded-full border border-navy-600 bg-navy-800 px-3 py-1.5 font-mono text-sm" title={w.address}>
-        {w.passkey && <span className="mr-1 text-xs text-amber-200" title={UNAUDITED}>🔑</span>}
-        {shortAddress(w.address)}
-      </span>
-      <button onClick={() => void w.disconnect()} className="text-sm text-gold-300 hover:text-gold-400">
-        Disconnect
+    <div ref={box} className="relative">
+      <button
+        onClick={() => setOpen((o) => !o)}
+        disabled={!w.ready || w.busy}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        className="rounded-full bg-gold-400 px-4 py-2 text-sm font-semibold text-navy-950 hover:bg-gold-300 disabled:opacity-50"
+      >
+        {w.busy ? "Waiting for passkey…" : w.ready ? "Sign in" : "Loading…"}
       </button>
+      {open && (
+        <div role="menu" className="absolute right-0 z-20 mt-2 w-72 rounded-xl border border-navy-700 bg-navy-900 p-1.5 shadow-2xl">
+          <button role="menuitem" className={item} onClick={choose(w.connect)}>
+            <span className="block text-sm font-semibold text-white">Freighter wallet</span>
+            <span className="block text-xs text-slate-400">Browser extension, set to Testnet</span>
+          </button>
+          <button role="menuitem" className={item} onClick={choose(() => w.connectPasskey("signin"))}>
+            <span className="block text-sm font-semibold text-white">Passkey</span>
+            <span className="block text-xs text-slate-400">Face ID or fingerprint. No extension needed.</span>
+          </button>
+          <button role="menuitem" className={item} onClick={choose(() => w.connectPasskey("create"))}>
+            <span className="block text-sm font-semibold text-white">Create a passkey account</span>
+            <span className="block text-xs text-slate-400">Rentstar pays the network fees.</span>
+          </button>
+          <p className="px-3 pt-1 pb-2 text-[11px] text-amber-200/80">Passkey accounts: {UNAUDITED}.</p>
+        </div>
+      )}
     </div>
   );
 }

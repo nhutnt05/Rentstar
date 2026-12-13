@@ -23,7 +23,7 @@ export function ReserveGauge({ s }: { s: StateJson }) {
       title="Reserve"
       aside={<span className="text-xs text-slate-400">{onChain ? "on-chain required_reserve()" : "engine estimate"}</span>}
     >
-      <p className="text-3xl font-semibold text-white">
+      <p className="font-display text-4xl font-semibold tracking-tight text-white">
         <AmountUsdc value={liquid} /> <span className="text-lg font-normal text-slate-400">liquid</span>
       </p>
       <p className="mt-1 text-slate-300">

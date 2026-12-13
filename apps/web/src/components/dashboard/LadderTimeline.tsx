@@ -14,6 +14,13 @@ import { DAY, layoutLadder, MAX_BARS, MAX_PAID } from "./ladderGeometry";
 
 const HEIGHT = 280;
 
+const LABEL_GAP = 44;
+function labelled<T extends { cx: number }>(bars: T[]): T[] {
+  const out: T[] = [];
+  for (const b of bars) if (out.length === 0 || b.cx - out[out.length - 1].cx >= LABEL_GAP) out.push(b);
+  return out;
+}
+
 export const COVERAGE: Record<CoveredBy, { label: string; short: string; icon: string; fill: string; note: string }> = {
   liquid: { label: "Liquid", short: "Liquid", icon: "✓", fill: "var(--color-ladder-liquid)", note: "paid from liquid USDC" },
   deployed: { label: "In yield", short: "Yield", icon: "↺", fill: "var(--color-ladder-yield)", note: "paid after recalling from the yield pool" },
@@ -171,7 +178,9 @@ export function LadderTimeline({ s, paid = [] }: { s: StateJson; paid?: LadderRo
               )}
 
               {/* x labels: date + coverage word/icon (never colour alone) */}
-              {g.bars.map((b) => (
+              {/* two obligations due days apart would print on top of each other: label only bars
+                  at least LABEL_GAP px from the last labelled one (the hover tooltip and the table keep every row) */}
+              {labelled(g.bars).map((b) => (
                 <g key={`l-${b.row.id}-${b.row.k}`} className="text-[11px]">
                   <text x={b.cx} y={g.plot.bottom + 16} textAnchor="middle" className="fill-slate-300">
                     {formatDate(b.row.due, { year: false })}
