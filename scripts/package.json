@@ -12,7 +12,8 @@
     "seed": "tsx --env-file-if-exists=../.env seed.ts",
     "relayer": "tsx --env-file-if-exists=../.env relayer.ts",
     "keeper": "tsx --env-file-if-exists=../.env keeper.ts",
-    "e2e": "tsx --env-file-if-exists=../.env e2e.ts"
+    "e2e": "tsx --env-file-if-exists=../.env e2e.ts",
+    "tw": "tsx --env-file-if-exists=../.env tw.ts"
   },
   "dependencies": {
     "@stellar/stellar-sdk": "17.5.0",
@@ -25,6 +26,7 @@
     "./relayer": "./relayer.ts",
     "./deployments": "./lib/deployments.ts",
     "./demo": "./demo.ts",
-    "./agent": "./agent.ts"
+    "./agent": "./agent.ts",
+    "./tw": "./tw.ts"
   }
 }
