@@ -17,6 +17,7 @@
     "relayer": "pnpm --filter @rentstar/scripts relayer",
     "demo:reset": "pnpm recycle && pnpm contracts:build && pnpm deploy:testnet && pnpm bindings && pnpm seed:demo && pnpm tr:setup",
     "tr:setup": "pnpm --filter @rentstar/scripts tr:setup",
+    "faucet:refill": "pnpm --filter @rentstar/scripts faucet:refill",
     "keeper": "pnpm --filter @rentstar/scripts keeper",
     "e2e": "pnpm --filter @rentstar/scripts e2e"
   },

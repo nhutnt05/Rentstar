@@ -5,26 +5,12 @@ import Link from "next/link";
 import { useApi, type StateJson } from "@/lib/api";
 import type { ActivityJson } from "@/lib/activity";
 import { formatUsdc } from "@/lib/format";
-import { addressUrl, txUrl } from "@/components/TxLink";
 
 function timeAgo(iso: string): string {
   const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
   if (s < 3600) return `${Math.max(1, Math.round(s / 60))} min ago`;
   if (s < 86400) return `${Math.round(s / 3600)} h ago`;
   return `${Math.round(s / 86400)} d ago`;
-}
-
-function Pill({ href, children }: { href: string; children: React.ReactNode }) {
-  return (
-    <a
-      href={href}
-      target={href.startsWith("http") ? "_blank" : undefined}
-      rel="noopener noreferrer"
-      className="rounded-full border border-navy-700 px-3 py-1 text-xs text-slate-300 hover:border-gold-400 hover:text-gold-300"
-    >
-      {children}
-    </a>
-  );
 }
 
 export function OnTheRecord() {
@@ -78,17 +64,6 @@ export function OnTheRecord() {
             </div>
           ))}
         </dl>
-      )}
-      {s && (
-        <div className="mt-6 flex flex-wrap items-center gap-2">
-          <span className="mr-1 text-sm text-slate-400">Check it yourself:</span>
-          <Pill href={addressUrl(s.vault)}>Vault contract</Pill>
-          <Pill href={addressUrl(s.contracts.priceAdapter)}>Price adapter</Pill>
-          <Pill href={addressUrl(s.contracts.mockOracle)}>FX mirror of Reflector (mock)</Pill>
-          <Pill href={addressUrl(s.contracts.mockYield)}>Yield pool (mock)</Pill>
-          <Pill href={addressUrl(s.contracts.usdc)}>USDC</Pill>
-          {last && <Pill href={txUrl(last.txHash)}>Latest rent payment</Pill>}
-        </div>
       )}
     </section>
   );

@@ -9,6 +9,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import type { contract } from "@stellar/stellar-sdk";
 import type { SmartAccountKit } from "smart-account-kit";
 import { createAccount, makeKit, sponsorAssembled } from "./passkeyCore";
+import { friendlyWalletError } from "./walletErrors";
 
 export const TESTNET_PASSPHRASE = "Test SDF Network ; September 2015";
 
@@ -39,6 +40,8 @@ export interface SandboxInfo {
   /** G-account exists on testnet (always true for a passkey account). */
   exists: boolean;
   keeper: string;
+  /** Test USDC the faucet can send now (stroops, decimal string; "0" = empty), null if unknown. */
+  faucet: string | null;
 }
 
 interface WalletState {
@@ -119,7 +122,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
           if (r) await loadPasskey(r.contractId);
         }
       } catch (e) {
-        setError(`Passkey: ${String((e as { message?: string })?.message ?? e)}`);
+        setError(friendlyWalletError(e));
       } finally {
         setBusy(false);
       }
@@ -184,7 +187,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       setAddress(a);
       await refreshNetwork(kit);
     } catch (e) {
-      setError(String((e as { message?: string })?.message ?? e));
+      setError(friendlyWalletError(e));
     }
   }, [kit, refreshNetwork]);
 
@@ -209,7 +212,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     fetch(`/api/passkey/vault?owner=${encodeURIComponent(owner)}`)
       .then((r) => r.json() as Promise<Omit<SandboxInfo, "owner">>)
       .then((j) => {
-        if (live) setSandbox({ owner, vault: j.vault, funded: j.funded, usdc: j.usdc, exists: j.exists, keeper: j.keeper });
+        if (live) setSandbox({ owner, vault: j.vault, funded: j.funded, usdc: j.usdc, exists: j.exists, keeper: j.keeper, faucet: j.faucet ?? null });
       })
       .catch(() => {
         /* keep the last value */

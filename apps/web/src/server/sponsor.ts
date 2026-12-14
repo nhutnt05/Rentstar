@@ -238,7 +238,13 @@ export async function vaultFor(owner: string): Promise<{ vault: string; created:
 }
 
 /** DEMO_MODE top-up: the relayer's USDC float -> a sandbox owner, once per account. */
-export async function demoTopUp(owner: string, amount: bigint): Promise<Submitted> {
+/** Smallest top-up still worth sending: one demo rent payment (1,500 CLP ≈ 1.5 USDC) plus margin. */
+export const MIN_TOPUP = 20_000_000n; // 2 USDC
+
+/** Relayer USDC float (the faucet), or null if unreadable. */
+export const faucetBalance = (): Promise<bigint | null> => tokenBalance(deployments().usdc, keypair("relayer").publicKey()).catch(() => null);
+
+export async function demoTopUp(owner: string, amount: bigint): Promise<Submitted & { amount: bigint }> {
   const r = registry();
   const e = r[owner];
   if (!e) throw new BadRequest("create the vault first");
@@ -249,13 +255,16 @@ export async function demoTopUp(owner: string, amount: bigint): Promise<Submitte
     throw new BadRequest("add the USDC trustline to your account first");
   }
   const have = await tokenBalance(d.usdc, relayer);
-  if (have !== null && have < amount) {
+  // Low float: hand out what is left if it still covers the demo rent (MIN_TOPUP), else say so.
+  const give = have === null || have >= amount ? amount : have >= MIN_TOPUP ? have : 0n;
+  if (give === 0n) {
     throw new BadRequest(
       StrKey.isValidEd25519PublicKey(owner)
-        ? "the demo faucet is empty: get 20 test USDC from faucet.circle.com (Stellar testnet) instead"
-        : "the demo faucet is empty (relayer USDC float); the operator must run pnpm demo:reset or top it up",
+        ? "The test-USDC faucet is empty right now. Get 20 test USDC from faucet.circle.com (Stellar testnet) and continue."
+        : "The test-USDC faucet is empty right now. It is refilled from the rent visitors pay; try again later, or sign in with Freighter and use faucet.circle.com.",
     );
   }
+  amount = give;
   const res = await submitOp(
     Operation.invokeContractFunction({
       contract: d.usdc,
@@ -267,7 +276,7 @@ export async function demoTopUp(owner: string, amount: bigint): Promise<Submitte
     r[owner] = { ...e, funded: res.hash };
     saveRegistry(r);
   }
-  return res;
+  return { ...res, amount };
 }
 
 

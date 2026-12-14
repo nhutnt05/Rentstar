@@ -5,6 +5,7 @@
 import type { contract } from "@stellar/stellar-sdk";
 import { Client as Vault, Error as VaultErrors } from "rentstar-vault";
 import { TESTNET_PASSPHRASE } from "./wallet";
+import { friendlyWalletError, webAuthnKind } from "./walletErrors";
 
 /** Public RPC for the browser. Not TESTNET_RPC_URL: server variables never reach the client. */
 export const BROWSER_RPC_URL = process.env.NEXT_PUBLIC_TESTNET_RPC_URL?.trim() || "https://soroban-testnet.stellar.org";
@@ -83,8 +84,10 @@ export function toTxError(e: unknown, action: Action): TxError {
   const msg = String((e as { message?: string })?.message ?? e);
   const m = /Error\(Contract, #(\d+)\)/.exec(msg);
   if (!m) {
+    // Passkey prompt cancelled / timed out, or another WebAuthn failure: plain sentence, no spec link.
+    if (webAuthnKind(e)) return new TxError(friendlyWalletError(e), null, null, webAuthnKind(e) === "NotAllowedError");
     if (/reject|declin|denied|cancel/i.test(msg)) return new TxError("You rejected the request in your wallet.", null, null, true);
-    return new TxError(msg.split("\n")[0] ?? msg);
+    return new TxError(friendlyWalletError(e));
   }
   const code = Number(m[1]);
   const simulated = /simulation failed/i.test(msg);

@@ -89,8 +89,6 @@ const steps = [
   { title: "Relax", body: "The reserve stays liquid, the rest earns yield, rent goes out on time." },
 ];
 
-const stack = ["Soroban smart contracts", "Reflector FX oracle", "Trustless Work escrow", "Passkey smart accounts", "Circle USDC"];
-
 export default function Home() {
   return (
     <main className="flex-1">
@@ -154,17 +152,6 @@ export default function Home() {
         </ol>
       </section>
 
-      <footer className="border-t border-navy-800">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-6 py-6 text-sm text-slate-400">
-          <span className="text-slate-300">Built on Stellar with</span>
-          {stack.map((s) => (
-            <span key={s}>{s}</span>
-          ))}
-          <span className="w-full text-xs text-slate-500">
-            Testnet demo. FX prices are a mock mirroring Reflector mainnet. Passkey accounts are demo, unaudited.
-          </span>
-        </div>
-      </footer>
     </main>
   );
 }

@@ -6,7 +6,7 @@
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { UNAUDITED } from "@/components/PasskeyPanel";
-import { TxLink } from "@/components/TxLink";
+import { AddressLink, TxLink } from "@/components/TxLink";
 import { Card } from "@/components/dashboard/Card";
 import { TxResult } from "@/components/actions/TxResult";
 import { useTx } from "@/components/actions/useOwnerVault";
@@ -175,22 +175,43 @@ export function SandboxGuide({ s, events, onDone }: { s: StateJson | null; event
             {busy === "vault" ? "Deploying your vault (~20 s)…" : "Create my vault"}
           </button>
         );
-      case "usdc":
+      case "usdc": {
+        const offer = sb?.faucet != null ? BigInt(sb.faucet) : DEMO_TOPUP;
+        const circle = (
+          <a className="text-sm text-gold-300 underline hover:text-gold-400" href={CIRCLE_FAUCET} target="_blank" rel="noreferrer">
+            {offer > 0n ? "or " : ""}20 USDC from Circle&apos;s faucet (Stellar testnet)
+          </a>
+        );
+        if (offer === 0n) {
+          return (
+            <div className="rounded-lg bg-risk/10 px-3 py-2 text-sm text-amber-100">
+              <p>The Rentstar test-USDC faucet is empty right now (it refills from the rent visitors pay).</p>
+              {freighter ? (
+                <p className="mt-1">Get test USDC here instead, then come back: {circle}</p>
+              ) : (
+                <p className="mt-1">
+                  Send any amount of testnet USDC to your account <AddressLink address={w.address!} /> from another wallet, or
+                  sign in with Freighter and use {circle}.{" "}
+                  <button className="text-gold-300 underline hover:text-gold-400" onClick={() => void refresh()}>
+                    Check again
+                  </button>
+                </p>
+              )}
+            </div>
+          );
+        }
         return (
           <div className="flex flex-wrap items-center gap-2">
             <button className={primary} disabled={dis} onClick={() => void step("usdc", async () => {
-              const r = await post<{ hash: string }>("/api/passkey/fund", { owner: w.address });
-              return { text: `${formatUsdc(DEMO_TOPUP)} test USDC sent to your account.`, txs: [{ label: "top-up", hash: r.hash }] };
+              const r = await post<{ hash: string; amount: string }>("/api/passkey/fund", { owner: w.address });
+              return { text: `${formatUsdc(BigInt(r.amount))} test USDC sent to your account.`, txs: [{ label: "top-up", hash: r.hash }] };
             })}>
-              {busy === "usdc" ? "Sending…" : `Get ${formatUsdc(DEMO_TOPUP)} test USDC`}
+              {busy === "usdc" ? "Sending…" : `Get ${formatUsdc(offer)} test USDC`}
             </button>
-            {freighter && (
-              <a className="text-sm text-gold-300 underline hover:text-gold-400" href={CIRCLE_FAUCET} target="_blank" rel="noreferrer">
-                or 20 USDC from Circle&apos;s faucet (Stellar testnet)
-              </a>
-            )}
+            {freighter && circle}
           </div>
         );
+      }
       case "deposit": {
         if (!onMine) return openMine;
         const amount = depositAmount(sb?.usdc != null ? BigInt(sb.usdc) : null);
