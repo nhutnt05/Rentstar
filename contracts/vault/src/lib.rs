@@ -58,6 +58,15 @@ fn save_obligation(env: &Env, o: &Obligation) {
     ttl::bump_persistent(env, &key);
 }
 
+/// Keeper paths (`rebalance`, `pay`) read every active obligation but only write the one they pay.
+/// A long first_due / interval could let an untouched entry's TTL run out, and an archived entry
+/// makes every ladder read fail until restored. Bumping here keeps them live while the keeper runs.
+fn bump_active(env: &Env) {
+    for id in active(env).iter() {
+        ttl::bump_persistent(env, &DataKey::Obligation(id));
+    }
+}
+
 fn time_offset(env: &Env) -> u64 {
     env.storage()
         .instance()
@@ -629,11 +638,14 @@ impl RentstarVault {
 
     /// Anyone. If liquid < required: recall shortfall + 1% from adapters in order (paused ones
     /// skipped, never deploys); if still short emit TopUpRequired{shortfall, first_due}.
-    /// Not blocked by the breaker.
+    /// Not blocked by the breaker. Always extends the TTL of the instance and active obligations.
     pub fn rebalance(env: Env) {
         let cfg = config(&env);
         let required = required_reserve(&env, &cfg);
         let liq = liquid(&env, &cfg);
+        // Keeper heartbeat: extend TTL on every call, including the common no-op path.
+        ttl::bump_instance(&env);
+        bump_active(&env);
         if liq >= required {
             return;
         }
@@ -647,7 +659,6 @@ impl RentstarVault {
             }
             .publish(&env);
         }
-        ttl::bump_instance(&env);
     }
 
     /// Anyone (keeper). docs/02 §5.4: pays occurrence `paid_count` at the oracle price, rounded
@@ -686,6 +697,7 @@ impl RentstarVault {
         }
         save_obligation(&env, &o);
         ttl::bump_instance(&env);
+        bump_active(&env);
         Paid {
             id,
             k,

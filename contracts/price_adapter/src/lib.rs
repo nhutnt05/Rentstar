@@ -107,8 +107,10 @@ impl PriceAdapter {
         ttl::bump_instance(&env);
     }
 
-    /// Panics StalePrice if `now - timestamp > max_age`.
+    /// Panics StalePrice if `now - timestamp > max_age`. Extends the instance TTL: the vault's
+    /// keeper paths call this every day, while admin writes (the only other bump) are rare.
     pub fn price(env: Env, currency: Symbol) -> PriceInfo {
+        ttl::bump_instance(&env);
         let info = fetch(&env, currency);
         let max_age: u64 = env.storage().instance().get(&DataKey::MaxAge).unwrap();
         if env.ledger().timestamp().saturating_sub(info.timestamp) > max_age {

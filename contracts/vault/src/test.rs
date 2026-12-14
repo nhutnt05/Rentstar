@@ -54,6 +54,11 @@ fn cfg(
 }
 
 fn setup_with(demo: bool) -> (T, Config) {
+    setup_vault(demo, None)
+}
+
+/// `wasm`: register the vault from a built .wasm instead of the native contract (cost reports).
+fn setup_vault(demo: bool, wasm: Option<&[u8]>) -> (T, Config) {
     let env = Env::default();
     env.mock_all_auths();
     env.ledger().set_timestamp(NOW);
@@ -77,7 +82,11 @@ fn setup_with(demo: bool) -> (T, Config) {
     let adapter = PriceAdapterClient::new(&env, &env.register(PriceAdapter, ()));
     adapter.init(&Address::generate(&env), &oracle.address, &MAX_AGE);
 
-    let vault = RentstarVaultClient::new(&env, &env.register(RentstarVault, ()));
+    let id = match wasm {
+        Some(code) => env.register(code, ()),
+        None => env.register(RentstarVault, ()),
+    };
+    let vault = RentstarVaultClient::new(&env, &id);
     let c = cfg(&env, &owner, &agent, &sac.address(), &adapter.address, demo);
     vault.init(&c);
     (
@@ -1283,4 +1292,140 @@ fn invariant_300_random_sequences() {
         std::println!("{:<14} {:>6} {:>9}", names[i], ok[i], reverted[i]);
     }
     assert!(checked > 500, "too few successful checked ops to mean anything");
+}
+
+// ---------- Day 10 / P1: TTL on keeper paths, worst-case budget ----------
+
+fn obligation_ttl(t: &T, id: u32) -> u32 {
+    use soroban_sdk::testutils::storage::Persistent as _;
+    t.env.as_contract(&t.vault.address, || {
+        t.env.storage().persistent().get_ttl(&DataKey::Obligation(id))
+    })
+}
+
+fn instance_ttl(t: &T) -> u32 {
+    use soroban_sdk::testutils::storage::Instance as _;
+    t.env.as_contract(&t.vault.address, || t.env.storage().instance().get_ttl())
+}
+
+fn skip_ledgers(t: &T, n: u32) {
+    let seq = t.env.ledger().sequence();
+    t.env.ledger().set_sequence_number(seq + n);
+}
+
+/// A quarterly obligation is not paid for months, so only the keeper's daily rebalance touches
+/// it. Before the fix the no-op path bumped nothing and the entry would archive after 30 days.
+#[test]
+fn rebalance_noop_extends_instance_and_obligation_ttl() {
+    use rentstar_shared::ttl::{BUMP_TO, DAY_LEDGERS};
+    let t = setup();
+    t.vault.deposit(&(100 * USDC));
+    let id = add(&t, 1_000, NOW + 80 * DAY, 90 * DAY, 4);
+    assert_eq!(obligation_ttl(&t, id), BUMP_TO);
+    skip_ledgers(&t, 25 * DAY_LEDGERS);
+    assert_eq!(obligation_ttl(&t, id), 5 * DAY_LEDGERS);
+    assert_eq!(instance_ttl(&t), 5 * DAY_LEDGERS);
+    assert!(t.vault.liquid() >= t.vault.required_reserve()); // the early-return path
+    t.vault.rebalance();
+    assert_eq!(obligation_ttl(&t, id), BUMP_TO);
+    assert_eq!(instance_ttl(&t), BUMP_TO);
+}
+
+/// Paying one obligation keeps the other active ones live too.
+#[test]
+fn pay_extends_ttl_of_other_active_obligations() {
+    use rentstar_shared::ttl::{BUMP_TO, DAY_LEDGERS};
+    let t = setup();
+    t.vault.deposit(&(200 * USDC));
+    let monthly = add(&t, 1_000, NOW + DAY, 30 * DAY, 3);
+    let yearly = add(&t, 1_000, NOW + 300 * DAY, YEAR, 2);
+    skip_ledgers(&t, 25 * DAY_LEDGERS);
+    t.vault.pay(&monthly);
+    assert_eq!(obligation_ttl(&t, monthly), BUMP_TO);
+    assert_eq!(obligation_ttl(&t, yearly), BUMP_TO);
+}
+
+/// Worst case the contract allows: 24 obligations x 36 weekly occurrences all inside the horizon,
+/// 24 currencies (24 price reads), 3 adapters, and a rebalance that recalls from all three.
+/// Prints a cost report (`cargo test worst_case -- --nocapture`) and asserts each call fits the
+/// testnet per-tx limits (400M instructions, 40 MiB; `stellar network settings`, 2026-12-14) with
+/// a 4x margin, because native test runs under-count Wasm CPU.
+/// For Wasm numbers: `stellar contract build`, then run with
+/// `RENTSTAR_VAULT_WASM=target/wasm32v1-none/release/rentstar_vault.wasm`.
+#[test]
+fn worst_case_budget_24_obligations() {
+    const TX_MAX_INSNS: u64 = 400_000_000;
+    const TX_MAX_MEM: u64 = 41_943_040;
+    let wasm = std::env::var("RENTSTAR_VAULT_WASM").ok().map(|p| std::fs::read(p).expect("read wasm"));
+    let t = setup_vault(true, wasm.as_deref()).0;
+    let env = &t.env;
+    env.cost_estimate().budget().reset_unlimited(); // measure, then assert against tx limits
+    t.vault.set_policy(&(260 * DAY), &800, &0, &9000);
+    let p1 = with_pool(&t);
+    let p2 = with_pool(&t);
+    let p3 = with_pool(&t);
+    t.vault.deposit(&(1_000 * USDC));
+
+    let mut report: std::vec::Vec<(&str, u64, u64)> = std::vec::Vec::new();
+    let mut measure = |name: &'static str, env: &Env| {
+        let b = env.cost_estimate().budget();
+        report.push((name, b.cpu_instruction_cost(), b.memory_bytes_cost()));
+    };
+
+    for i in 0..MAX_OBLIGATIONS {
+        let cur = Symbol::new(env, &std::format!("C{i:02}"));
+        t.oracle.set_price(&Asset::Other(cur.clone()), &CLP_PRICE, &NOW);
+        t.vault.add_obligation(
+            &t.landlord, &cur, &100, &0, &(NOW + DAY), &(7 * DAY), &MAX_COUNT, &500, &memo(env),
+        );
+    }
+    measure("add_obligation (24th)", env);
+    assert_eq!(
+        t.vault.try_add_obligation(
+            &t.landlord, &symbol_short!("CLP"), &100, &0, &(NOW + DAY), &(7 * DAY), &1, &0, &memo(env)
+        ),
+        Err(Ok(e(Error::TooManyObligations)))
+    );
+
+    let required = t.vault.required_reserve();
+    measure("required_reserve", env);
+    // 24 x 36 x 0.1 USDC x 1.08 = 93.312 USDC
+    assert_eq!(required, 933_120_000);
+
+    t.vault.deploy_excess(&t.owner, &p1.address, &(20 * USDC));
+    t.vault.deploy_excess(&t.owner, &p2.address, &(20 * USDC));
+    t.vault.deploy_excess(&t.owner, &p3.address, &(860 * USDC));
+    measure("deploy_excess", env);
+
+    // C00 strengthens 25x: shortfall ~86.6 USDC, more than pools 1 and 2 hold.
+    env.ledger().set_timestamp(NOW + 5);
+    t.oracle.set_price(&Asset::Other(Symbol::new(env, "C00")), &(CLP_PRICE * 25), &(NOW + 5));
+    assert!(t.vault.liquid() < t.vault.required_reserve());
+    t.vault.rebalance();
+    measure("rebalance (recall x3)", env);
+    assert_eq!(p1.balance(&t.vault.address), 0);
+    assert_eq!(p2.balance(&t.vault.address), 0);
+    assert!(p3.balance(&t.vault.address) < 860 * USDC);
+    assert!(t.vault.liquid() >= t.vault.required_reserve());
+
+    t.vault.rebalance();
+    measure("rebalance (no-op)", env);
+    t.vault.withdraw(&(USDC / 2)); // within the 1% recall margin
+    measure("withdraw", env);
+    t.vault.pay(&23);
+    measure("pay", env);
+    t.vault.ladder(&260);
+    measure("ladder(260) view", env);
+
+    let mode = if wasm.is_some() { "vault as Wasm" } else { "native run" };
+    std::println!("worst case: 24 obligations x 36 occurrences, 24 prices, 3 adapters ({mode})");
+    std::println!("{:<24} {:>14} {:>7} {:>12} {:>7}", "call", "cpu insns", "% tx", "mem bytes", "% tx");
+    for (name, cpu, mem) in &report {
+        std::println!(
+            "{:<24} {:>14} {:>6.1}% {:>12} {:>6.1}%",
+            name, cpu, *cpu as f64 * 100.0 / TX_MAX_INSNS as f64, mem, *mem as f64 * 100.0 / TX_MAX_MEM as f64
+        );
+        assert!(*cpu * 4 < TX_MAX_INSNS, "{name}: {cpu} insns leaves under a 4x margin");
+        assert!(*mem * 4 < TX_MAX_MEM, "{name}: {mem} bytes leaves under a 4x margin");
+    }
 }

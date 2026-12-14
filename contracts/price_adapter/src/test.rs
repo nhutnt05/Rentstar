@@ -249,3 +249,22 @@ fn single_shock_moves_median_then_relayer_takes_over() {
 fn e(x: Error) -> soroban_sdk::Error {
     x.into()
 }
+
+#[test]
+fn price_extends_instance_ttl() {
+    use rentstar_shared::ttl::{BUMP_TO, DAY_LEDGERS};
+    use soroban_sdk::testutils::storage::Instance as _;
+    let t = setup();
+    feed(&t.oracle, clp(), &[42]);
+    let ttl = || {
+        t.env
+            .as_contract(&t.adapter.address, || t.env.storage().instance().get_ttl())
+    };
+    assert_eq!(ttl(), BUMP_TO);
+    // 25 days with no admin write: the TTL drops under the 7-day threshold.
+    let seq = t.env.ledger().sequence();
+    t.env.ledger().set_sequence_number(seq + 25 * DAY_LEDGERS);
+    assert_eq!(ttl(), 5 * DAY_LEDGERS);
+    t.adapter.price(&clp());
+    assert_eq!(ttl(), BUMP_TO);
+}
