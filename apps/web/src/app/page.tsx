@@ -152,6 +152,25 @@ export default function Home() {
         </ol>
       </section>
 
+      <section className="mx-auto max-w-6xl px-6 pb-24">
+        <div className="flex flex-col gap-6 rounded-2xl border border-gold-400/25 bg-gradient-to-br from-navy-900 to-navy-950 p-8 sm:flex-row sm:items-center sm:justify-between sm:p-10">
+          <div className="max-w-xl">
+            <h2 className="font-display text-3xl font-medium text-white">Watch your own vault pay rent</h2>
+            <p className="mt-3 text-slate-300">
+              Create a passkey, get test USDC, add a rent and fast-forward to the due date. The contract pays and you get a
+              public receipt. About two minutes, on Stellar testnet.
+            </p>
+          </div>
+          <div className="flex shrink-0 flex-wrap gap-3">
+            <Link href="/app?readonly&try" className="rounded-full bg-gold-400 px-6 py-3 font-semibold text-navy-950 hover:bg-gold-300">
+              Try it on your own vault
+            </Link>
+            <Link href="/app?readonly" className="rounded-full border border-navy-600 px-6 py-3 text-slate-100 hover:border-gold-400">
+              See the demo vault
+            </Link>
+          </div>
+        </div>
+      </section>
     </main>
   );
 }

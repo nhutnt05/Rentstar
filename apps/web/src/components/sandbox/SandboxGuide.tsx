@@ -309,7 +309,8 @@ export function SandboxGuide({ s, events, onDone }: { s: StateJson | null; event
       }
     >
       <p className="-mt-2 mb-4 text-sm text-slate-300">
-        Your own vault, about two minutes, no real money. The shared demo vault stays untouched.
+        Your own vault, about two minutes, no real money.{" "}
+        {onMine ? "Everything below is your vault." : "Below is the shared demo vault, read-only; it stays untouched."}
       </p>
       {current === null ? (
         <div className="rounded-xl border border-covered/30 bg-covered/10 px-4 py-3 text-sm text-green-200">
@@ -322,39 +323,45 @@ export function SandboxGuide({ s, events, onDone }: { s: StateJson | null; event
           Keep going: jump again for the next month, shock the peso on the demo vault, or withdraw your surplus.
         </div>
       ) : (
-        <ol className="space-y-2">
-          {steps.map((st, n) => {
-            const isCurrent = st.key === current;
-            return (
-              <li
-                key={st.key}
-                aria-current={isCurrent ? "step" : undefined}
-                className={`flex gap-3 rounded-xl px-3 py-2 ${isCurrent ? "border border-gold-400/40 bg-gold-400/5" : ""}`}
-              >
-                <span
-                  aria-hidden
-                  className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
-                    st.done ? "bg-covered/20 text-green-200" : isCurrent ? "bg-gold-400 text-navy-950" : "bg-navy-800 text-slate-400"
-                  }`}
-                >
-                  {st.done ? "✓" : n + 1}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className={`text-sm font-medium ${st.done ? "text-slate-400" : isCurrent ? "text-white" : "text-slate-400"}`}>
-                    {TITLES[st.key]}
+        <>
+          {/* Stepper: every step on one wrapping row; only the current step opens below it. */}
+          <ol className="flex flex-wrap items-center gap-x-1 gap-y-2" aria-label="Steps">
+            {steps.map((st, n) => {
+              const isCurrent = st.key === current;
+              return (
+                <li key={st.key} aria-current={isCurrent ? "step" : undefined} className="flex items-center gap-1">
+                  {n > 0 && <span aria-hidden className={`h-px w-3 sm:w-5 ${st.done || isCurrent ? "bg-gold-400/60" : "bg-navy-700"}`} />}
+                  <span
+                    title={TITLES[st.key]}
+                    className={`flex items-center gap-1.5 rounded-full py-1 pr-2.5 pl-1 text-xs font-medium ${
+                      isCurrent ? "bg-gold-400/15 text-white ring-1 ring-gold-400/50" : st.done ? "text-slate-300" : "text-slate-500"
+                    }`}
+                  >
+                    <span
+                      aria-hidden
+                      className={`flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-semibold ${
+                        st.done ? "bg-covered/25 text-green-200" : isCurrent ? "bg-gold-400 text-navy-950" : "bg-navy-800 text-slate-400"
+                      }`}
+                    >
+                      {st.done ? "✓" : n + 1}
+                    </span>
+                    <span className={isCurrent ? "" : "hidden md:inline"}>{TITLES[st.key]}</span>
                     {st.done && <span className="sr-only"> (done)</span>}
-                  </p>
-                  {isCurrent && (
-                    <>
-                      <p className="mt-0.5 text-sm text-slate-300">{HELP[st.key]}</p>
-                      <div className="mt-2">{action(st.key)}</div>
-                    </>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ol>
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+          {current && (
+            <div className="mt-4 rounded-xl border border-gold-400/30 bg-gold-400/5 px-4 py-3">
+              <p className="font-display text-lg text-white">
+                Step {steps.findIndex((x) => x.key === current) + 1}: {TITLES[current]}
+              </p>
+              <p className="mt-1 max-w-3xl text-sm text-slate-300">{HELP[current]}</p>
+              <div className="mt-3">{action(current)}</div>
+            </div>
+          )}
+        </>
       )}
       {w.wrongNetwork && <p className="mt-3 text-sm text-amber-200">Switch Freighter to Testnet to continue.</p>}
       {w.error && <p className="mt-3 text-sm text-amber-200">{w.error}</p>}

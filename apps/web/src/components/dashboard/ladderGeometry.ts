@@ -8,6 +8,8 @@ export const MAX_PAID = 3; // most recent paid months shown with a PAID stamp
 export const MAX_ROWS = MAX_BARS + MAX_PAID;
 const BAR_MAX = 24; // dataviz mark spec: bars <= 24px
 const RADIUS = 4;
+/** Payments due this close together share one slot on the time axis (side by side). */
+export const CLUSTER_SECS = 5 * DAY;
 
 export interface Margins {
   top: number;
@@ -83,25 +85,43 @@ export function layoutLadder(
   const y = (v: number) => plot.bottom - (v / top) * (plot.bottom - plot.top);
   const yTicks = Array.from({ length: Math.round(top / step) + 1 }, (_, i) => ({ value: i * step, y: y(i * step) }));
 
-  // Several payments on the same day sit side by side, 2px surface gap between them.
+  // Payments due within CLUSTER_SECS of each other (same day, or two leases a day apart) form one
+  // cluster: they sit side by side around the cluster's centre, 2px surface gap between them.
+  // Spacing is measured between clusters, so a 1-day gap no longer squeezes every bar to 4px.
   const distinct = [...new Set(dues)].sort((a, b) => a - b);
-  const xs = distinct.map(x);
-  const spacing = xs.length > 1 ? Math.min(...xs.slice(1).map((v, i) => v - xs[i]!)) : plot.right - plot.left;
-  const maxGroup = Math.max(1, ...distinct.map((d) => dues.filter((v) => v === d).length));
+  const clusters: number[][] = [];
+  for (const d of distinct) {
+    const last = clusters[clusters.length - 1];
+    if (last && d - last[0]! <= CLUSTER_SECS) last.push(d);
+    else clusters.push([d]);
+  }
+  const clusterOf = new Map<number, number>();
+  clusters.forEach((c, i) => c.forEach((d) => clusterOf.set(d, i)));
+  const centers = clusters.map((c) => x((c[0]! + c[c.length - 1]!) / 2));
+  const spacing = centers.length > 1 ? Math.min(...centers.slice(1).map((v, i) => v - centers[i]!)) : plot.right - plot.left;
+  const sizes = clusters.map((_, i) => dues.filter((d) => clusterOf.get(d) === i).length);
+  const maxGroup = Math.max(1, ...sizes);
   const w = Math.max(4, Math.min(BAR_MAX, (spacing * 0.6 - (maxGroup - 1) * 2) / maxGroup));
 
+  // Within a cluster: earlier due first, then row order.
+  const order = rows.map((r, i) => i).sort((a, b) => dues[a]! - dues[b]! || a - b);
+  const slot = new Map<number, number>();
   const seen = new Map<number, number>();
+  for (const i of order) {
+    const c = clusterOf.get(dues[i]!)!;
+    const j = seen.get(c) ?? 0;
+    seen.set(c, j + 1);
+    slot.set(i, j);
+  }
   const bars = rows.map((row, index): BarGeom => {
-    const due = Number(row.due);
-    const n = dues.filter((v) => v === due).length;
-    const j = seen.get(due) ?? 0;
-    seen.set(due, j + 1);
-    const cx = x(due) + (j - (n - 1) / 2) * (w + 2);
+    const c = clusterOf.get(dues[index]!)!;
+    const n = sizes[c]!;
+    const cx = centers[c]! + (slot.get(index)! - (n - 1) / 2) * (w + 2);
     const yTop = y(usdc(row.usdc));
     const bx = cx - w / 2;
     return {
       row, index, cx, x: bx, y: yTop, w, h: plot.bottom - yTop,
-      hitW: Math.max(w + 16, Math.min(spacing / n, 64)),
+      hitW: Math.max(w + 4, Math.min(spacing / n, 64)),
       path: barPath(bx, yTop, w, plot.bottom),
     };
   });

@@ -71,4 +71,12 @@ describe("layoutLadder", () => {
     expect(g.bars).toEqual([]);
     expect(g.yTicks.length).toBeGreaterThan(1);
   });
+  it("two leases due a day apart cluster side by side at full width instead of 4px slivers", () => {
+    const rows = [0, 1, 2].flatMap((m) => [row(m, NOW + (10 + 30 * m) * DAY, 480_000_000n), { ...row(m, NOW + (11 + 30 * m) * DAY, 48_000_000n), id: 1 }]);
+    const g = layoutLadder(rows, opts);
+    for (const b of g.bars) expect(b.w).toBeGreaterThan(12);
+    const [a, b] = g.bars.filter((x) => x.row.k === 0);
+    expect(b!.x - (a!.x + a!.w)).toBeCloseTo(2); // 2px gap, earlier due on the left
+    expect(a!.row.id).toBe(0);
+  });
 });

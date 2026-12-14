@@ -59,7 +59,7 @@ export function RentCalculator() {
       <div>
         <h2 className="font-display text-3xl font-medium text-white">What would your rent cost in USDC?</h2>
         <p className="mt-3 text-slate-300">Type your monthly rent. No wallet, live oracle price.</p>
-        <div className="mt-6 grid grid-cols-[7rem_1fr] gap-3">
+        <div className="mt-6 grid grid-cols-[6.5rem_1fr] gap-3 sm:grid-cols-[6.5rem_1fr_6.5rem]">
           <label className="text-sm text-slate-300">
             Currency
             <select
@@ -79,11 +79,11 @@ export function RentCalculator() {
             Monthly rent
             <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} className={`${field} mt-1`} />
           </label>
+          <label className="text-sm text-slate-300">
+            Months
+            <input inputMode="numeric" value={months} onChange={(e) => setMonths(e.target.value)} className={`${field} mt-1`} />
+          </label>
         </div>
-        <label className="mt-3 block text-sm text-slate-300">
-          Number of months
-          <input inputMode="numeric" value={months} onChange={(e) => setMonths(e.target.value)} className={`${field} mt-1 max-w-[7rem]`} />
-        </label>
         {amount !== "" && (local === null || local <= 0n) && (
           <p className="mt-2 text-xs text-amber-200">Enter an amount above 0 with at most {dec} decimals.</p>
         )}

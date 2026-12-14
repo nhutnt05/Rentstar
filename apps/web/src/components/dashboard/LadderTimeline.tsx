@@ -15,9 +15,11 @@ import { DAY, layoutLadder, MAX_BARS, MAX_PAID } from "./ladderGeometry";
 const HEIGHT = 280;
 
 const LABEL_GAP = 44;
-function labelled<T extends { cx: number }>(bars: T[]): T[] {
+/** PAID stamps are 54px wide: one per cluster of side-by-side bars (the table keeps every link). */
+const STAMP_GAP = 58;
+function labelled<T extends { cx: number }>(bars: T[], gap = LABEL_GAP): T[] {
   const out: T[] = [];
-  for (const b of bars) if (out.length === 0 || b.cx - out[out.length - 1].cx >= LABEL_GAP) out.push(b);
+  for (const b of bars) if (out.length === 0 || b.cx - out[out.length - 1].cx >= gap) out.push(b);
   return out;
 }
 
@@ -211,9 +213,10 @@ export function LadderTimeline({ s, paid = [] }: { s: StateJson; paid?: LadderRo
                 />
               ))}
               {/* PAID stamps on top of the hit targets so they stay clickable */}
-              {g.bars
-                .filter((b) => b.row.coveredBy === "paid" && b.row.txHash)
-                .map((b) => (
+              {labelled(
+                g.bars.filter((b) => b.row.coveredBy === "paid" && b.row.txHash).sort((p, q) => p.cx - q.cx),
+                STAMP_GAP,
+              ).map((b) => (
                   <a
                     key={`p-${b.row.id}-${b.row.k}`}
                     href={txUrl(b.row.txHash!)}
@@ -221,7 +224,7 @@ export function LadderTimeline({ s, paid = [] }: { s: StateJson; paid?: LadderRo
                     rel="noopener noreferrer"
                     aria-label={`Paid ${formatDate(b.row.due)}: view the payment transaction`}
                   >
-                    <g transform={`translate(${b.cx},${b.y - 16}) rotate(-8)`}>
+                    <g transform={`translate(${b.cx},${Math.min(...g.bars.filter((o) => Math.abs(o.cx - b.cx) < STAMP_GAP).map((o) => o.y)) - 16}) rotate(-8)`}>
                       <rect x={-27} y={-9} width={54} height={18} rx={3} fill="var(--color-navy-900)" stroke="var(--color-gold-300)" strokeWidth={1.5} />
                       <text textAnchor="middle" dy="0.35em" className="fill-gold-300 text-[10px] font-bold tracking-wider">
                         PAID ✓

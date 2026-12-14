@@ -54,6 +54,7 @@ export function ProposalPanel({ readOnly, version, onExecuted }: { readOnly: boo
   const [results, setResults] = useState<Partial<Record<Kind, ApproveResult>>>({});
   const q = useApi<ProposalsJson>(`/api/proposals?lang=${lang}&v=${version}`, { refreshMs: 0 });
   const data = q.data;
+  const w = useWallet();
 
   const aside = (
     <div className="flex items-center gap-2 text-xs">
@@ -78,8 +79,15 @@ export function ProposalPanel({ readOnly, version, onExecuted }: { readOnly: boo
   }
   return (
     <Card title="Agent proposals" aside={aside}>
-      <p className="mb-4 text-sm text-slate-300">
-        Numbers come from the engine; the text is {data.llm.enabled ? <>written by an AI ({data.llm.model}) and checked: any number not in the engine&apos;s data falls back to template text</> : "template text (no LLM configured)"}. The agent can only propose. <b className="text-white">The contract decides.</b>
+      <p className="mb-1 font-display text-lg text-white">The agent proposes. The contract decides.</p>
+      <p className="mb-4 max-w-3xl text-sm text-slate-400">
+        Every number comes from the engine.{" "}
+        {data.llm.enabled
+          ? <>The wording is by an AI ({data.llm.model}) and checked against those numbers; if it invents one, template text is shown instead.</>
+          : "The wording is template text (no LLM configured)."}
+        {(readOnly || w.address !== data.owner || w.passkey) && (
+          <> Approving needs the vault owner&apos;s Freighter wallet{w.passkey ? " (passkeys cannot sign the approval message)" : ""}.</>
+        )}
       </p>
       {q.error && <Banner tone="amber">Could not refresh: {q.error}. Showing the last proposals.</Banner>}
       <div className="grid gap-4 lg:grid-cols-3">
@@ -111,6 +119,7 @@ function ProposalCard({
 }) {
   const w = useWallet();
   const [step, setStep] = useState<Step>({ s: "idle" });
+  const [open, setOpen] = useState(false);
   // SEP-53 message signing needs Freighter (a passkey smart account has no ed25519 key).
   const isOwner = w.address !== null && w.address === owner && !w.passkey;
   const busy = step.s === "signing" || step.s === "submitting";
@@ -163,28 +172,36 @@ function ProposalCard({
       </div>
       <h3 className="font-semibold text-white">{e.title}</h3>
 
-      <dl className="my-3 grid grid-cols-2 gap-x-3 gap-y-1 text-xs tabular-nums">
-        <dt className="text-slate-400">FX haircut</dt>
-        <dd className="text-slate-200">{formatBps(Number(p.params.haircutBps)).replace("+", "")}</dd>
-        <dt className="text-slate-400">Reserve window</dt>
-        <dd className="text-slate-200">{(BigInt(p.params.horizonSecs) / DAY).toString()} days</dd>
-        <dt className="text-slate-400">{recall > 0n ? "Recall from yield" : "Move to yield"}</dt>
-        <dd className="text-slate-200">{formatUsdc(recall > 0n ? recall : deploy)}</dd>
-        <dt className="text-slate-400">Liquid after</dt>
-        <dd className={p.expectedRevert ? "text-red-200" : "text-slate-200"}>{formatUsdc(BigInt(p.after.liquid))}</dd>
-        <dt className="text-slate-400">Required after</dt>
-        <dd className="text-slate-200">{formatUsdc(BigInt(p.after.required), { rounding: "ceil" })}</dd>
+      <p className="mt-1 text-xs text-slate-400 tabular-nums">
+        Haircut {formatBps(Number(p.params.haircutBps)).replace("+", "")} · window {(BigInt(p.params.horizonSecs) / DAY).toString()} d
+        {recall > 0n ? ` · recall ${formatUsdc(recall)}` : deploy > 0n ? ` · to yield ${formatUsdc(deploy)}` : ""}
+      </p>
+
+      {/* before -> after: what the owner actually approves */}
+      <dl className="my-3 grid grid-cols-3 gap-2 text-xs tabular-nums">
+        <Delta k="Liquid" before={formatUsdc(BigInt(p.before.liquid), { unit: false })} after={formatUsdc(BigInt(p.after.liquid), { unit: false })} bad={p.expectedRevert} />
+        <Delta
+          k="Required"
+          before={formatUsdc(BigInt(p.before.required), { unit: false, rounding: "ceil" })}
+          after={formatUsdc(BigInt(p.after.required), { unit: false, rounding: "ceil" })}
+        />
+        <Delta k="Runway" before={`${p.before.runwayDays} d`} after={`${p.after.runwayDays} d`} />
       </dl>
 
-      <p className="text-sm text-slate-300">{e.explanation}</p>
-      {e.risks.length > 0 && (
+      <p className={`text-sm leading-relaxed text-slate-300 ${open ? "" : "line-clamp-3"}`}>{e.explanation}</p>
+      {open && e.risks.length > 0 && (
         <ul className="mt-2 list-disc space-y-0.5 pl-4 text-xs text-slate-400">
           {e.risks.map((r) => <li key={r}>{r}</li>)}
         </ul>
       )}
-      <p className="mt-2 text-[11px] text-slate-500" title={e.note}>
-        {e.source === "llm" ? `AI explanation · ${e.model ?? ""}` : `Template text${e.note ? ` (${e.note})` : ""}`}
-      </p>
+      <div className="mt-1 flex items-center justify-between gap-2">
+        <button className="text-xs font-medium text-gold-300 hover:text-gold-400" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+          {open ? "Show less" : e.risks.length ? `Read more and ${e.risks.length} risk${e.risks.length === 1 ? "" : "s"}` : "Read more"}
+        </button>
+        <span className="text-[11px] text-slate-500" title={e.note}>
+          {e.source === "llm" ? `AI text · ${e.model ?? ""}` : "Template text"}
+        </span>
+      </div>
 
       <div className="mt-auto pt-3">
         {result && (
@@ -192,12 +209,13 @@ function ProposalCard({
             <Outcome r={result} />
           </div>
         )}
-        <>
+        {isOwner && !readOnly && (
+          <>
             {step.s === "error" && <p className="mb-2 text-xs text-amber-200">⚠ {step.msg}</p>}
             <div className="flex gap-2">
               <button
                 onClick={() => void approve()}
-                disabled={!isOwner || readOnly || busy || p.noop || !agentSet}
+                disabled={busy || p.noop || !agentSet}
                 className="rounded-full bg-gold-400 px-4 py-1.5 text-sm font-semibold text-navy-950 hover:bg-gold-300 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {step.s === "signing" ? "Sign in wallet…" : step.s === "submitting" ? "Agent submitting…" : "Approve"}
@@ -210,9 +228,9 @@ function ProposalCard({
                 Reject
               </button>
             </div>
-            {!isOwner && <p className="mt-2 text-xs text-slate-500">Only the vault owner&apos;s wallet can approve.</p>}
             {!agentSet && <p className="mt-2 text-xs text-slate-500">No agent is set on this vault.</p>}
-        </>
+          </>
+        )}
       </div>
     </article>
   );
@@ -241,5 +259,27 @@ function Outcome({ r }: { r: ApproveResult }) {
         <p className="mt-1 text-xs">Rejected in simulation, not submitted{r.note ? ` (${r.note})` : ""}.</p>
       )}
     </Banner>
+  );
+}
+
+function Delta({ k, before, after, bad = false }: { k: string; before: string; after: string; bad?: boolean }) {
+  const same = before === after;
+  return (
+    <div className="rounded-lg bg-navy-900 px-2.5 py-2">
+      <dt className="text-slate-400">{k}</dt>
+      <dd className={`mt-0.5 font-medium ${bad ? "text-red-200" : "text-white"}`}>
+        {same ? (
+          <>
+            <span className="block text-[11px] font-normal text-slate-500">unchanged</span>
+            {after}
+          </>
+        ) : (
+          <>
+            <span className="block text-[11px] font-normal text-slate-500">was {before}</span>
+            {after}
+          </>
+        )}
+      </dd>
+    </div>
   );
 }

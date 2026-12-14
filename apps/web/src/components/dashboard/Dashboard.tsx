@@ -82,7 +82,7 @@ export function Dashboard() {
           <button className="underline" onClick={state.reload}>Retry</button>
         </Banner>
       )}
-      {s && !w.address && (
+      {s && !w.address && !demo.data?.enabled && (
         <Banner tone="slate">
           Read-only preview of the shared demo vault. To act yourself, sign in above and get a vault of your own.
         </Banner>
