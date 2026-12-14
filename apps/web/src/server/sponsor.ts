@@ -27,14 +27,23 @@ const MAX_FEE_STROOPS = 100_000_000n;
 // ---- registry of sandbox vaults (owner smart account or G-account -> vault) ------------------
 
 const REGISTRY = resolve(ROOT, "logs/passkey-vaults.json");
-type Registry = Record<string, { vault: string; createdAt: string; funded?: string }>;
+/** `deployment` = the main demo vault id when the entry was made: a redeploy (pnpm demo:reset) gets a
+ *  new price adapter/oracle, so vaults made for an older deployment are stale and ignored. */
+type Entry = { vault: string; createdAt: string; funded?: string; deployment?: string };
+type Registry = Record<string, Entry>;
 
-export function registry(): Registry {
+function readRegistry(): Registry {
   try {
     return existsSync(REGISTRY) ? (JSON.parse(readFileSync(REGISTRY, "utf8")) as Registry) : {};
   } catch {
     return {};
   }
+}
+
+/** Sandbox vaults of the current deployment only. */
+export function registry(): Registry {
+  const current = deployments().contracts.vault;
+  return Object.fromEntries(Object.entries(readRegistry()).filter(([, e]) => e.deployment === current));
 }
 function saveRegistry(r: Registry) {
   mkdirSync(resolve(ROOT, "logs"), { recursive: true });
@@ -207,7 +216,8 @@ export async function vaultFor(owner: string): Promise<{ vault: string; created:
   await assertSandboxOwner(owner);
   const d = deployments();
   const relayer = keypair("relayer").publicKey();
-  const salt = createHash("sha256").update(`rentstar-passkey-vault:${owner}`).digest();
+  // The deployment is in the salt so the same owner gets a fresh address after a redeploy.
+  const salt = createHash("sha256").update(`rentstar-passkey-vault:${d.contracts.vault}:${owner}`).digest();
   const deployed = await submitOp(Operation.createCustomContract({ address: new Address(relayer), wasmHash: await mainVaultWasmHash(), salt }));
   if (deployed.status !== "SUCCESS" || typeof deployed.result !== "string") throw new Error(`vault deploy failed (${deployed.hash})`);
   const vault = deployed.result;
@@ -231,8 +241,8 @@ export async function vaultFor(owner: string): Promise<{ vault: string; created:
   );
   const inited = await submitOp(Operation.invokeContractFunction({ contract: vault, function: "init", args: [cfg] }));
   if (inited.status !== "SUCCESS") throw new Error(`vault init failed (${inited.hash})`);
-  const r = registry();
-  r[owner] = { vault, createdAt: new Date().toISOString() };
+  const r = readRegistry();
+  r[owner] = { vault, createdAt: new Date().toISOString(), deployment: d.contracts.vault };
   saveRegistry(r);
   return { vault, created: true, hashes: [deployed.hash, inited.hash] };
 }
@@ -245,8 +255,7 @@ export const MIN_TOPUP = 20_000_000n; // 2 USDC
 export const faucetBalance = (): Promise<bigint | null> => tokenBalance(deployments().usdc, keypair("relayer").publicKey()).catch(() => null);
 
 export async function demoTopUp(owner: string, amount: bigint): Promise<Submitted & { amount: bigint }> {
-  const r = registry();
-  const e = r[owner];
+  const e = registry()[owner];
   if (!e) throw new BadRequest("create the vault first");
   if (e.funded) throw new BadRequest("this account already got its demo USDC");
   const d = deployments();
@@ -273,8 +282,9 @@ export async function demoTopUp(owner: string, amount: bigint): Promise<Submitte
     }),
   );
   if (res.status === "SUCCESS") {
-    r[owner] = { ...e, funded: res.hash };
-    saveRegistry(r);
+    const all = readRegistry();
+    all[owner] = { ...e, funded: res.hash };
+    saveRegistry(all);
   }
   return { ...res, amount };
 }

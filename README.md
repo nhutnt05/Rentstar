@@ -88,12 +88,17 @@ pnpm dev                        # web + keeper + relayer
 
 ## Deployed contracts (testnet)
 
+Deployed 2026-12-14 (ledger 6247750) with `pnpm demo:reset`; source of truth: [deployments/testnet.json](deployments/testnet.json). Smoke-tested with `pnpm smoke` (every contract function).
+
 | Contract | Address | Explorer |
 |---|---|---|
-| RentstarVault | _TBD_ | _TBD_ |
-| PriceAdapter | _TBD_ | _TBD_ |
-| MockSep40Oracle | _TBD_ | _TBD_ |
-| MockYieldPool | _TBD_ | _TBD_ |
+| RentstarVault (demo, Chile CLP) | `CDQPOEFTIAF6P4S7LUSR4R5GKNRHJIKI54NCXG4JWBG4V73ZSDNKACJF` | [stellar.expert](https://stellar.expert/explorer/testnet/contract/CDQPOEFTIAF6P4S7LUSR4R5GKNRHJIKI54NCXG4JWBG4V73ZSDNKACJF) |
+| RentstarVault (Türkiye mode, TRY) | `CDYE7HD275LZCXWOIMYSNKKFAWBYP73DU4WC735NJWAO6XLTLLLK4IS6` | [stellar.expert](https://stellar.expert/explorer/testnet/contract/CDYE7HD275LZCXWOIMYSNKKFAWBYP73DU4WC735NJWAO6XLTLLLK4IS6) |
+| PriceAdapter | `CBESB5NANXJ3U3WKACHFSRNXPT7TDPTXHLPKXWRFCO73EC5ZZXEIRYZZ` | [stellar.expert](https://stellar.expert/explorer/testnet/contract/CBESB5NANXJ3U3WKACHFSRNXPT7TDPTXHLPKXWRFCO73EC5ZZXEIRYZZ) |
+| MockSep40Oracle (mock mirroring Reflector mainnet) | `CBMGPXFGO5NYVFN2AL22IT337RRX5HLKL3LUIOONPBZ4NYITFC326FZK` | [stellar.expert](https://stellar.expert/explorer/testnet/contract/CBMGPXFGO5NYVFN2AL22IT337RRX5HLKL3LUIOONPBZ4NYITFC326FZK) |
+| MockYieldPool (mock) | `CCW5TSPNGHDRAQMTZ4V7I4O4LU53OV4YKLLH6AIY3HWQPQ36TBDLNQ6Z` | [stellar.expert](https://stellar.expert/explorer/testnet/contract/CCW5TSPNGHDRAQMTZ4V7I4O4LU53OV4YKLLH6AIY3HWQPQ36TBDLNQ6Z) |
+| Reflector FX (testnet, ARS source) | `CCSSOHTBL3LEWUCBBEB5NJFC2OKFRC74OWEIJIZLRJBGAAU4VMU5NV4W` | [stellar.expert](https://stellar.expert/explorer/testnet/contract/CCSSOHTBL3LEWUCBBEB5NJFC2OKFRC74OWEIJIZLRJBGAAU4VMU5NV4W) |
+| USDC (Circle testnet SAC) | `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` | [stellar.expert](https://stellar.expert/explorer/testnet/contract/CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA) |
 
 ## Prior art & how we differ
 

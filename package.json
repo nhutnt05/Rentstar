@@ -19,7 +19,8 @@
     "tr:setup": "pnpm --filter @rentstar/scripts tr:setup",
     "faucet:refill": "pnpm --filter @rentstar/scripts faucet:refill",
     "keeper": "pnpm --filter @rentstar/scripts keeper",
-    "e2e": "pnpm --filter @rentstar/scripts e2e"
+    "e2e": "pnpm --filter @rentstar/scripts e2e",
+    "smoke": "pnpm --filter @rentstar/scripts smoke"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
