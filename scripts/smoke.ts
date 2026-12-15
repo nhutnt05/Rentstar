@@ -6,11 +6,13 @@
 // would leave a trace in the demo (add/cancel obligation, a real pay) run on a throwaway "smoke"
 // vault deployed from the same Wasm and wired to the deployed adapter and pool; it pays 100 CLP
 // (~0.1 USDC) to the landlord and gives the rest back to the tenant.
+import { mkdirSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { contract, rpc } from "@stellar/stellar-sdk";
 import { address, type Role } from "./lib/env";
 import { client, fmtUsdc, other, send, USDC_UNIT, view } from "./lib/chain";
-import { readDeployments } from "./lib/deployments";
+import { readDeployments, ROOT } from "./lib/deployments";
 import { deployWasm } from "./deploy";
 
 const DAY = 86_400n;
@@ -34,15 +36,18 @@ interface Config {
 let n = 0;
 let failed = 0;
 const covered = new Set<string>();
+const stepLog: { name: string; ok: boolean }[] = [];
 
 async function step(name: string, fns: string[], fn: () => Promise<string | void>): Promise<void> {
   n++;
   try {
     const info = await fn();
     fns.forEach((f) => covered.add(f));
+    stepLog.push({ name, ok: true });
     console.log(`PASS ${String(n).padStart(2)} ${name}${info ? `  | ${info}` : ""}`);
   } catch (e) {
     failed++;
+    stepLog.push({ name, ok: false });
     console.log(`FAIL ${String(n).padStart(2)} ${name}\n     ${String((e as Error)?.message ?? e).split("\n")[0]}`);
   }
 }
@@ -300,7 +305,14 @@ async function main(): Promise<void> {
     return `liquid ${fmtUsdc(liq)} (−${fmtUsdc(2_000_000n)} + returned change), required ${fmtUsdc(req)}`;
   });
 
-  console.log(`\n${n - failed}/${n} steps passed, ${covered.size} function checks, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+  const secs = Math.round((Date.now() - t0) / 1000);
+  console.log(`\n${n - failed}/${n} steps passed, ${covered.size} function checks, ${secs} s`);
+  // Summary for `pnpm evidence` -> /verify (no secrets: step names and counts only).
+  mkdirSync(resolve(ROOT, "logs"), { recursive: true });
+  writeFileSync(
+    resolve(ROOT, "logs/smoke.json"),
+    JSON.stringify({ ts: new Date().toISOString(), vault, passed: n - failed, total: n, functions: covered.size, secs, steps: stepLog }, null, 2) + "\n",
+  );
   if (failed > 0) process.exit(1);
 }
 

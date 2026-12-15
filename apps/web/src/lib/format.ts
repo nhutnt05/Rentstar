@@ -48,10 +48,13 @@ export type LocalCurrency = "CLP" | "TRY" | "ARS";
 /** Display locale per currency (docs/04: es-CL, tr-TR; ARS -> es-AR). */
 export const CURRENCY_LOCALE: Record<LocalCurrency, string> = { CLP: "es-CL", TRY: "tr-TR", ARS: "es-AR" };
 
-/** Minor units with explicit decimals -> "$45.000" (CLP), "₺25.000,50" (TRY). */
-export function formatLocal(amount: bigint | string, localDecimals: number, currency: string): string {
+/**
+ * Minor units with explicit decimals -> "$45.000" (CLP), "₺25.000,50" (TRY).
+ * `code: true` -> "CLP 45.000": use it next to USDC amounts, where a bare "$" reads as US dollars.
+ */
+export function formatLocal(amount: bigint | string, localDecimals: number, currency: string, o: { code?: boolean } = {}): string {
   const locale = CURRENCY_LOCALE[currency as LocalCurrency] ?? "en-US";
-  const nf = new Intl.NumberFormat(locale, { style: "currency", currency });
+  const nf = new Intl.NumberFormat(locale, { style: "currency", currency, currencyDisplay: o.code ? "code" : "symbol" });
   return fmt(nf, toDecimalString(asBig(amount), localDecimals));
 }
 
@@ -72,8 +75,8 @@ export function formatFx(price: bigint | string, decimals: number, currency: str
 const asSecs = (v: bigint | string | number): number => Number(v);
 
 /** Unix seconds -> "Dec 22, 2026" (UTC, so every viewer sees the same date as the contract's due). */
-export function formatDate(secs: bigint | string | number, o: { year?: boolean } = {}): string {
-  return new Intl.DateTimeFormat("en-US", {
+export function formatDate(secs: bigint | string | number, o: { year?: boolean; locale?: string } = {}): string {
+  return new Intl.DateTimeFormat(o.locale ?? "en-US", {
     month: "short",
     day: "numeric",
     ...(o.year === false ? {} : { year: "numeric" }),
@@ -82,8 +85,8 @@ export function formatDate(secs: bigint | string | number, o: { year?: boolean }
 }
 
 /** Unix seconds -> "Dec 22, 2026, 14:05 UTC". */
-export function formatDateTime(secs: bigint | string | number): string {
-  const d = new Intl.DateTimeFormat("en-US", {
+export function formatDateTime(secs: bigint | string | number, locale = "en-US"): string {
+  const d = new Intl.DateTimeFormat(locale, {
     month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "UTC",
   }).format(asSecs(secs) * 1000);
   return `${d} UTC`;

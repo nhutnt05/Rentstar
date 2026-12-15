@@ -44,6 +44,7 @@ export async function send<T>(
   args: Args,
   role: Role,
   cosigners: Role[] = [],
+  { force = false }: { force?: boolean } = {},
 ): Promise<{ result: T; hash: string }> {
   const tx = await contract.Client.invoke<T>(await client(contractId, role), fn, args);
   if (cosigners.length > 0) {
@@ -55,7 +56,8 @@ export async function send<T>(
       });
     }
   }
-  const sent = await tx.signAndSend();
+  // force: send even when the simulation has no writes (rebalance's no-op path only extends TTL).
+  const sent = await tx.signAndSend({ force });
   const hash = sent.sendTransactionResponse?.hash ?? "";
   return { result: sent.result, hash };
 }

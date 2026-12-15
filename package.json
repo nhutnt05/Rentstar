@@ -20,7 +20,8 @@
     "faucet:refill": "pnpm --filter @rentstar/scripts faucet:refill",
     "keeper": "pnpm --filter @rentstar/scripts keeper",
     "e2e": "pnpm --filter @rentstar/scripts e2e",
-    "smoke": "pnpm --filter @rentstar/scripts smoke"
+    "smoke": "pnpm --filter @rentstar/scripts smoke",
+    "evidence": "pnpm --filter @rentstar/scripts evidence"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Figtree, Fraunces, Geist_Mono } from "next/font/google";
 import { Header } from "@/components/Header";
+import { LangProvider } from "@/lib/lang";
 import { WalletProvider } from "@/lib/wallet";
 import "./globals.css";
 
@@ -19,10 +20,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${display.variable} ${sans.variable} ${geistMono.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col font-sans">
-        <WalletProvider>
-          <Header />
-          {children}
-        </WalletProvider>
+        <LangProvider>
+          <WalletProvider>
+            <Header />
+            {children}
+          </WalletProvider>
+        </LangProvider>
       </body>
     </html>
   );

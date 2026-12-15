@@ -28,6 +28,7 @@ describe("formatUsdc", () => {
 
 describe("formatLocal", () => {
   it("CLP in es-CL (no decimals)", () => expect(formatLocal(45_000n, 0, "CLP")).toBe("$45.000"));
+  it("code display next to USDC (no bare $)", () => expect(formatLocal(45_000n, 0, "CLP", { code: true }).replace(/\s/g, " ")).toBe("CLP 45.000"));
   it("TRY in tr-TR", () => expect(formatLocal(2_500_050n, 2, "TRY")).toBe("₺25.000,50"));
   it("ARS in es-AR", () => expect(formatLocal(123_456_789n, 2, "ARS")).toBe("$ 1.234.567,89"));
   it("accepts strings from the API", () => expect(formatLocal("45000", 0, "CLP")).toBe("$45.000"));

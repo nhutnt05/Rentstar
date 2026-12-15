@@ -1,11 +1,13 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { useLang } from "@/lib/lang";
 import { shortAddress, useWallet } from "@/lib/wallet";
 import { UNAUDITED } from "./PasskeyPanel";
 
 /** One "Sign in" button; the menu offers Freighter (extension) or a passkey (smart account). */
 export function WalletButton() {
   const w = useWallet();
+  const { t } = useLang();
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
 
@@ -34,7 +36,7 @@ export function WalletButton() {
           {shortAddress(w.address)}
         </span>
         <button onClick={() => void w.disconnect()} className="text-sm text-gold-300 hover:text-gold-400">
-          Sign out
+          {t("wb.signout")}
         </button>
       </div>
     );
@@ -54,23 +56,23 @@ export function WalletButton() {
         aria-expanded={open}
         className="rounded-full bg-gold-400 px-4 py-2 text-sm font-semibold text-navy-950 hover:bg-gold-300 disabled:opacity-50"
       >
-        {w.busy ? "Waiting for passkey…" : w.ready ? "Sign in" : "Loading…"}
+        {w.busy ? t("sb.b.passkeyWait") : w.ready ? t("wb.signin") : t("wb.loading")}
       </button>
       {open && (
         <div role="menu" className="absolute right-0 z-20 mt-2 w-72 rounded-xl border border-navy-700 bg-navy-900 p-1.5 shadow-2xl">
           <button role="menuitem" className={item} onClick={choose(w.connect)}>
-            <span className="block text-sm font-semibold text-white">Freighter wallet</span>
-            <span className="block text-xs text-slate-400">Browser extension, set to Testnet</span>
+            <span className="block text-sm font-semibold text-white">{t("sb.b.freighter")}</span>
+            <span className="block text-xs text-slate-400">{t("wb.freighterSub")}</span>
           </button>
           <button role="menuitem" className={item} onClick={choose(() => w.connectPasskey("signin"))}>
-            <span className="block text-sm font-semibold text-white">Passkey</span>
-            <span className="block text-xs text-slate-400">Face ID or fingerprint. No extension needed.</span>
+            <span className="block text-sm font-semibold text-white">{t("wb.passkey")}</span>
+            <span className="block text-xs text-slate-400">{t("wb.passkeySub")}</span>
           </button>
           <button role="menuitem" className={item} onClick={choose(() => w.connectPasskey("create"))}>
-            <span className="block text-sm font-semibold text-white">Create a passkey account</span>
-            <span className="block text-xs text-slate-400">Rentstar pays the network fees.</span>
+            <span className="block text-sm font-semibold text-white">{t("sb.b.passkeyCreate")}</span>
+            <span className="block text-xs text-slate-400">{t("wb.createSub")}</span>
           </button>
-          <p className="px-3 pt-1 pb-2 text-[11px] text-amber-200/80">Passkey accounts: {UNAUDITED}.</p>
+          <p className="px-3 pt-1 pb-2 text-[11px] text-amber-200/80">{t("wb.note", { note: UNAUDITED })}</p>
         </div>
       )}
     </div>

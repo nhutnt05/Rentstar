@@ -59,3 +59,26 @@ export async function withRetry<T>(
     }
   }
 }
+
+/** TTL heartbeat (Day 10): rebalance's no-op path extends the vault's TTL, but only when sent. */
+export const HEARTBEAT_SECS_DEFAULT = 86_400;
+
+/** Last successful rebalance of `vault` in the keeper's JSONL log (ms since epoch), or null. */
+export function lastRebalanceMs(logLines: string[], vault: string): number | null {
+  for (let i = logLines.length - 1; i >= 0; i--) {
+    try {
+      const e = JSON.parse(logLines[i]!) as { ts?: string; vault?: string; action?: string; result?: string };
+      if (e.vault === vault && e.action === "rebalance" && e.result === "ok" && e.ts) return Date.parse(e.ts);
+    } catch {
+      // skip a partial or foreign line
+    }
+  }
+  return null;
+}
+
+/** Send a rebalance now: the ladder is short, or no rebalance went out for `everySecs`. */
+export function rebalanceReason(liquid: bigint, required: bigint, lastMs: number | null, nowMs: number, everySecs: number): "short" | "heartbeat" | null {
+  if (liquid < required) return "short";
+  if (lastMs === null || nowMs - lastMs >= everySecs * 1000) return "heartbeat";
+  return null;
+}

@@ -1,0 +1,135 @@
+{
+  "generatedAt": "2026-12-15T15:51:56.656Z",
+  "agent": [
+    {
+      "ts": "2026-12-12T15:55:46.535Z",
+      "vault": "CAF76EGHLBGZ7Y2DQ6HYBVOZDJPFICGERIRZGUGIDAOQQGL36RE6CO5D",
+      "kind": "greedy",
+      "status": "reverted",
+      "errorName": "LadderBreach",
+      "hash": "963b9d8ee51a094e3645776e58bc614eb77edb3a19096fe2ff0cefaea4e893e8"
+    },
+    {
+      "ts": "2026-12-12T15:55:16.512Z",
+      "vault": "CAF76EGHLBGZ7Y2DQ6HYBVOZDJPFICGERIRZGUGIDAOQQGL36RE6CO5D",
+      "kind": "safe",
+      "status": "success",
+      "errorName": null,
+      "hash": "5f9337a40b6f64c93304abdb22e66c521bda5470606ee139d0d259576983089e"
+    },
+    {
+      "ts": "2026-12-12T15:49:51.904Z",
+      "vault": "CBQGXPJZIL5GI7JCUZ3L2Q6GR6U2NSXYIYBYDPCQG5R63CUTQ6PQTZBJ",
+      "kind": "greedy",
+      "status": "reverted",
+      "errorName": "LadderBreach",
+      "hash": "eb1a6e9aca0526d02dd54c6d15eaa4fe81b47aa236664f0854c9bac944146cbd"
+    },
+    {
+      "ts": "2026-12-12T15:49:16.784Z",
+      "vault": "CBQGXPJZIL5GI7JCUZ3L2Q6GR6U2NSXYIYBYDPCQG5R63CUTQ6PQTZBJ",
+      "kind": "safe",
+      "status": "success",
+      "errorName": null,
+      "hash": "1c6cd7182d6040cc7efd2b06861b9435248c2f0d488119b840490de915f15b90"
+    },
+    {
+      "ts": "2026-12-12T15:40:08.169Z",
+      "vault": "CB7YUBDJ55ONBZTDZBCFTUFN4VNNEKCYSHC2H4WZ4MRCS3RHUHLLJZTW",
+      "kind": "safe",
+      "status": "success",
+      "errorName": null,
+      "hash": "f5eea16678d5b296e0d558b971ad6abca7de8fb31408d06b7c92200cd12cab88"
+    },
+    {
+      "ts": "2026-12-12T15:23:06.949Z",
+      "vault": "CB7YUBDJ55ONBZTDZBCFTUFN4VNNEKCYSHC2H4WZ4MRCS3RHUHLLJZTW",
+      "kind": "greedy",
+      "status": "reverted",
+      "errorName": "LadderBreach",
+      "hash": "b38b5177b2bafd80472860086854dae19bfaa733fc124a2ef0dd085b7d7a7b80"
+    }
+  ],
+  "keeper": [
+    {
+      "ts": "2026-12-15T15:26:20.703Z",
+      "vault": "CDYE7HD275LZCXWOIMYSNKKFAWBYP73DU4WC735NJWAO6XLTLLLK4IS6",
+      "hash": "6c79430ac6176d1179a1c74aaa57f4e587fc8522e469b5a329ac43cbf374ac32",
+      "action": "rebalance"
+    },
+    {
+      "ts": "2026-12-15T15:26:11.029Z",
+      "vault": "CDQPOEFTIAF6P4S7LUSR4R5GKNRHJIKI54NCXG4JWBG4V73ZSDNKACJF",
+      "hash": "3b29f368d08b8679feeaf205ef060f560631a0313e312c21833ab8011d9e0766",
+      "action": "rebalance"
+    },
+    {
+      "ts": "2026-12-14T14:44:41.297Z",
+      "vault": "CA5XQQQDMOUTPLMJKIE6YLW723KF6HOULPIMEMPXHGWFZIFINCX7YXM6",
+      "hash": "ed53d7a99475c63a8d4560a137a2276559a67e3f757a0e48b2aedd4b460a5dfe",
+      "action": "pay"
+    },
+    {
+      "ts": "2026-12-13T16:27:41.753Z",
+      "vault": "CDMTMVBA3F5EMANGLBHAZSQNLTF5DU4KERFTYCJDGENWCPQWLXIQA3GO",
+      "hash": "77f1566d04f0f3a0e62edf3f4fbd111a140a28b1a687f705437c1ddf80638729",
+      "action": "pay"
+    },
+    {
+      "ts": "2026-12-13T16:15:12.721Z",
+      "vault": "CALFVSQZCT2ROYOGVMEE5WSTORDB5I6L674WZUUUZOVJFHXRMBQGMYXV",
+      "hash": "ce57b8ac9ffa949077398180f091748bd9a80a997dcf3d59a15876b4e4369ec3",
+      "action": "pay"
+    },
+    {
+      "ts": "2026-12-13T08:52:22.554Z",
+      "vault": "CAF76EGHLBGZ7Y2DQ6HYBVOZDJPFICGERIRZGUGIDAOQQGL36RE6CO5D",
+      "hash": "8dc7c3d24be69a296d62627cc9786b526abc832254dad62439d30edd487b2e46",
+      "action": "rebalance"
+    },
+    {
+      "ts": "2026-12-13T08:52:18.993Z",
+      "vault": "CAF76EGHLBGZ7Y2DQ6HYBVOZDJPFICGERIRZGUGIDAOQQGL36RE6CO5D",
+      "hash": "213e63cdb840c4ecb06224ebce47375ac3d806d1cf6ffda9fdc6352e91c8526e",
+      "action": "pay"
+    },
+    {
+      "ts": "2026-12-12T15:56:07.523Z",
+      "vault": "CAF76EGHLBGZ7Y2DQ6HYBVOZDJPFICGERIRZGUGIDAOQQGL36RE6CO5D",
+      "hash": "264d52948d0779d8141c891286f5bdb4bb0965fceb5c0a6b30603cb12f59595d",
+      "action": "rebalance"
+    },
+    {
+      "ts": "2026-12-12T15:56:02.226Z",
+      "vault": "CAF76EGHLBGZ7Y2DQ6HYBVOZDJPFICGERIRZGUGIDAOQQGL36RE6CO5D",
+      "hash": "575e75d330753e139c6d950a384c5308afdc5ed4f3ad411a2a1fb25540e4393f",
+      "action": "pay"
+    },
+    {
+      "ts": "2026-12-12T15:55:31.525Z",
+      "vault": "CAF76EGHLBGZ7Y2DQ6HYBVOZDJPFICGERIRZGUGIDAOQQGL36RE6CO5D",
+      "hash": "7f28b856b245e1719cc36e2f2f48c4af9c1537b0501c55c8381fee3b47ab3dc4",
+      "action": "rebalance"
+    },
+    {
+      "ts": "2026-12-12T15:50:16.876Z",
+      "vault": "CBQGXPJZIL5GI7JCUZ3L2Q6GR6U2NSXYIYBYDPCQG5R63CUTQ6PQTZBJ",
+      "hash": "2e52f3aa14a9a2a671efceaa8fd1fa0b3cbea4af6bb00d5ad11a928ba65d59f7",
+      "action": "rebalance"
+    },
+    {
+      "ts": "2026-12-12T15:50:11.616Z",
+      "vault": "CBQGXPJZIL5GI7JCUZ3L2Q6GR6U2NSXYIYBYDPCQG5R63CUTQ6PQTZBJ",
+      "hash": "fe12ef2d53acfdd5d611ac9a34d909888b93e28555c2a0ce6c71a2b799455296",
+      "action": "pay"
+    }
+  ],
+  "smoke": {
+    "ts": "2026-12-15T15:51:41.307Z",
+    "vault": "CDQPOEFTIAF6P4S7LUSR4R5GKNRHJIKI54NCXG4JWBG4V73ZSDNKACJF",
+    "passed": 29,
+    "total": 29,
+    "functions": 65,
+    "secs": 194
+  }
+}

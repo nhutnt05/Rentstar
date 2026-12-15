@@ -7,17 +7,19 @@ import { CopyLink } from "@/components/CopyLink";
 import { addressUrl } from "@/components/TxLink";
 import { formatDate, formatUsdc } from "@/lib/format";
 import type { MonthState } from "@/lib/escrow";
+import { LOCALE } from "@/lib/i18n";
+import { getLang } from "@/server/lang";
 import { landlordView } from "@/server/landlord";
 
 export const metadata: Metadata = { title: "Landlord view — Rentstar" };
 
 const short = (s: string) => `${s.slice(0, 6)}…${s.slice(-6)}`;
 
-const STATE: Record<MonthState, { label: string; cls: string; note: string }> = {
-  scheduled: { label: "Scheduled", cls: "bg-navy-800 text-slate-300", note: "not due yet" },
-  funded: { label: "Funded", cls: "bg-risk/15 text-amber-200", note: "in the escrow, waiting for the tenant's approval" },
-  approved: { label: "Approved", cls: "bg-navy-600 text-slate-100", note: "approved, waiting for release" },
-  released: { label: "Released ✓", cls: "bg-covered/15 text-green-200", note: "sent to your wallet" },
+const STATE_CLS: Record<MonthState, string> = {
+  scheduled: "bg-navy-800 text-slate-300",
+  funded: "bg-risk/15 text-amber-200",
+  approved: "bg-navy-600 text-slate-100",
+  released: "bg-covered/15 text-green-200",
 };
 
 function Ext({ href, children }: { href: string; children: React.ReactNode }) {
@@ -31,12 +33,25 @@ function Ext({ href, children }: { href: string; children: React.ReactNode }) {
 async function Body({ params }: { params: Promise<{ escrow: string }> }) {
   const { escrow: id } = await params;
   await connection();
+  const { lang, t } = await getLang();
+  const locale = LOCALE[lang];
   const v = await landlordView(id);
+  const footer = (
+    <div className="mt-8 flex flex-wrap items-center gap-4 text-sm">
+      <CopyLink k="copy.page" />
+      <Link href="/" className="text-gold-300 hover:underline">
+        {t("what.is")}
+      </Link>
+    </div>
+  );
   if (!v) {
     return (
-      <div className="rounded-2xl border border-navy-800 bg-navy-900 p-8">
-        <h1 className="font-display text-3xl font-semibold text-white">This is not a Trustless Work escrow</h1>
-        <p className="mt-3 text-slate-300">Check the contract address in the link your tenant sent you.</p>
+      <div lang={lang}>
+        <div className="rounded-2xl border border-navy-800 bg-navy-900 p-8">
+          <h1 className="font-display text-3xl font-semibold text-white">{t("ll.none.title")}</h1>
+          <p className="mt-3 text-slate-300">{t("ll.none.body")}</p>
+        </div>
+        {footer}
       </div>
     );
   }
@@ -45,36 +60,35 @@ async function Body({ params }: { params: Promise<{ escrow: string }> }) {
   const released = months.filter((m) => m.released).reduce((a, m) => a + m.amount, 0n);
   const waiting = months.filter((m) => m.funded && !m.released).length;
   return (
-    <>
+    <div lang={lang}>
       <header>
-        <p className="text-sm text-slate-400">Landlord view, read-only</p>
-        <h1 className="mt-1 font-display text-4xl font-semibold tracking-tight text-white">{o?.memo || "Rent escrow"}</h1>
+        <p className="text-sm text-slate-400">{t("ll.label")}</p>
+        <h1 className="mt-1 font-display text-4xl font-semibold tracking-tight text-white">{o?.memo || t("ll.title")}</h1>
         <p className="mt-3 max-w-2xl text-slate-300">
-          Your tenant&apos;s Rentstar vault pays each month into this Trustless Work escrow. When the tenant approves a
-          month, the escrow releases it to your wallet <Ext href={addressUrl(e.receiver)}>{short(e.receiver)}</Ext>.
+          {t("ll.body")} <Ext href={addressUrl(e.receiver)}>{short(e.receiver)}</Ext>.
         </p>
       </header>
 
       <dl className="mt-8 grid grid-cols-2 gap-6 border-y border-navy-800 py-6 sm:grid-cols-4">
         <div>
-          <dd className="font-display text-3xl font-semibold text-white tabular-nums">{formatUsdc(released, { unit: false })}</dd>
-          <dt className="text-sm text-slate-400">USDC released (before the 0.3% TW fee)</dt>
+          <dd className="font-display text-3xl font-semibold text-white tabular-nums">{formatUsdc(released, { unit: false, locale })}</dd>
+          <dt className="text-sm text-slate-400">{t("ll.released")}</dt>
         </div>
         <div>
           <dd className="font-display text-3xl font-semibold text-white tabular-nums">
-            {e.balance !== null ? formatUsdc(BigInt(e.balance), { unit: false }) : "–"}
+            {e.balance !== null ? formatUsdc(BigInt(e.balance), { unit: false, locale }) : "–"}
           </dd>
-          <dt className="text-sm text-slate-400">USDC in the escrow now</dt>
+          <dt className="text-sm text-slate-400">{t("ll.balance")}</dt>
         </div>
         <div>
           <dd className="font-display text-3xl font-semibold text-white tabular-nums">{waiting}</dd>
-          <dt className="text-sm text-slate-400">months waiting for release</dt>
+          <dt className="text-sm text-slate-400">{t("ll.waiting")}</dt>
         </div>
         <div>
           <dd className="font-display text-3xl font-semibold text-white tabular-nums">
-            {deposit ? formatUsdc(BigInt(deposit.amount), { unit: false }) : "–"}
+            {deposit ? formatUsdc(BigInt(deposit.amount), { unit: false, locale }) : "–"}
           </dd>
-          <dt className="text-sm text-slate-400">security deposit (held until lease end)</dt>
+          <dt className="text-sm text-slate-400">{t("ll.deposit")}</dt>
         </div>
       </dl>
 
@@ -82,26 +96,25 @@ async function Body({ params }: { params: Promise<{ escrow: string }> }) {
         <div className="mt-8 overflow-x-auto">
           <table className="w-full text-sm">
             <caption className="mb-3 text-left text-slate-400">
-              {o.count} monthly payments of {Number(o.amount_local).toLocaleString("en-US")} {o.currency}, fixed in USDC when
-              the escrow was created
+              {t("ll.caption", { n: o.count, amount: `${Number(o.amount_local).toLocaleString(locale)} ${o.currency}` })}
             </caption>
             <thead className="text-left text-slate-400">
               <tr className="border-b border-navy-800">
-                <th className="py-2 font-normal">Month</th>
-                <th className="py-2 font-normal">Due</th>
-                <th className="py-2 text-right font-normal">Amount</th>
-                <th className="py-2 pl-6 font-normal">Status</th>
+                <th className="py-2 font-normal">{t("ll.col.month")}</th>
+                <th className="py-2 font-normal">{t("ll.col.due")}</th>
+                <th className="py-2 text-right font-normal">{t("ll.col.amount")}</th>
+                <th className="py-2 pl-6 font-normal">{t("ll.col.status")}</th>
               </tr>
             </thead>
             <tbody>
               {months.map((m) => (
                 <tr key={m.k} className="border-b border-navy-800/60">
                   <td className="py-3 text-slate-200">{m.k + 1}</td>
-                  <td className="py-3 text-slate-200">{formatDate(m.due)}</td>
-                  <td className="py-3 text-right text-white tabular-nums">{formatUsdc(m.amount)}</td>
+                  <td className="py-3 text-slate-200">{formatDate(m.due, { locale })}</td>
+                  <td className="py-3 text-right text-white tabular-nums">{formatUsdc(m.amount, { locale })}</td>
                   <td className="py-3 pl-6">
-                    <span className={`rounded px-2 py-0.5 text-xs font-medium ${STATE[m.state].cls}`}>{STATE[m.state].label}</span>
-                    <span className="ml-2 text-xs text-slate-500">{STATE[m.state].note}</span>
+                    <span className={`rounded px-2 py-0.5 text-xs font-medium ${STATE_CLS[m.state]}`}>{t(`ll.st.${m.state}`)}</span>
+                    <span className="ml-2 text-xs text-slate-500">{t(`ll.st.${m.state}.note`)}</span>
                   </td>
                 </tr>
               ))}
@@ -109,20 +122,21 @@ async function Body({ params }: { params: Promise<{ escrow: string }> }) {
           </table>
         </div>
       ) : (
-        <p className="mt-8 text-slate-300">No Rentstar vault pays into this escrow yet.</p>
+        <p className="mt-8 text-slate-300">{t("ll.noVault")}</p>
       )}
 
       <p className="mt-6 text-xs text-slate-500">
-        Read from the escrow contract on Stellar testnet (<code>get_escrow</code>) and the tenant&apos;s vault. Escrow{" "}
+        {t("ll.foot")} {t("ll.escrow")}{" "}
         <Ext href={addressUrl(e.contractId)}>{short(e.contractId)}</Ext>
         {v.vault && (
           <>
-            , vault <Ext href={addressUrl(v.vault)}>{short(v.vault)}</Ext>
+            , {t("ll.vault")} <Ext href={addressUrl(v.vault)}>{short(v.vault)}</Ext>
           </>
         )}
-        . Trustless Work keeps a 0.3% fee on each release.
+        .
       </p>
-    </>
+      {footer}
+    </div>
   );
 }
 
@@ -132,12 +146,6 @@ export default function LandlordPage({ params }: PageProps<"/landlord/[escrow]">
       <Suspense fallback={<div className="h-96 animate-pulse rounded-2xl bg-navy-900" aria-busy="true" aria-label="Loading the escrow" />}>
         <Body params={params} />
       </Suspense>
-      <div className="mt-8 flex flex-wrap items-center gap-4 text-sm">
-        <CopyLink label="Copy link to this page" />
-        <Link href="/" className="text-gold-300 hover:underline">
-          What is Rentstar?
-        </Link>
-      </div>
     </main>
   );
 }

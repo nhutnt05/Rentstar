@@ -31,15 +31,15 @@ export interface Receipt {
 
 export const isTxHash = (s: string) => /^[0-9a-f]{64}$/.test(s);
 
-/** Vaults we can issue receipts for. */
-function vaults(): string[] {
+/** Vaults we can issue receipts and rent records for (demo, Türkiye, sandbox vaults). */
+export function knownVaults(): string[] {
   const d = deployments();
   const list = [d.contracts.vault, d.trVault?.vault, ...Object.values(registry()).map((e) => e.vault)];
   return [...new Set(list.filter((v): v is string => Boolean(v)))];
 }
 
 export async function findReceipt(txHash: string): Promise<Receipt | null> {
-  for (const vault of vaults()) {
+  for (const vault of knownVaults()) {
     const a = await readActivity(vault).catch(() => null);
     const ev = a?.events.find((e) => e.txHash === txHash && e.name === "Paid");
     if (!ev) continue;

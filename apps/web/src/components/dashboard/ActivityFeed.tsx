@@ -103,7 +103,17 @@ export function ActivityFeed({ a, now }: { a: ActivityJson; now: number }) {
   const shown = all ? items : items.slice(0, SHOW);
 
   return (
-    <Card title="Activity" aside={<span className="text-xs text-slate-400">contract events + keeper log · ledger time</span>}>
+    <Card
+      title="Activity"
+      aside={
+        <span className="text-xs text-slate-400">
+          contract events + keeper log ·{" "}
+          <Link href={`/record/${a.vault}`} className="text-gold-300 hover:underline">
+            rent record
+          </Link>
+        </span>
+      }
+    >
       {items.length === 0 ? (
         <p className="text-slate-400">No activity yet.</p>
       ) : (

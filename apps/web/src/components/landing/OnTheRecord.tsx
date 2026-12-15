@@ -5,15 +5,18 @@ import Link from "next/link";
 import { useApi, type StateJson } from "@/lib/api";
 import type { ActivityJson } from "@/lib/activity";
 import { formatUsdc } from "@/lib/format";
+import { LOCALE, makeT, type Lang, type T } from "@/lib/i18n";
 
-function timeAgo(iso: string): string {
+function timeAgo(iso: string, t: T): string {
   const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
-  if (s < 3600) return `${Math.max(1, Math.round(s / 60))} min ago`;
-  if (s < 86400) return `${Math.round(s / 3600)} h ago`;
-  return `${Math.round(s / 86400)} d ago`;
+  if (s < 3600) return t("ago.min", { n: Math.max(1, Math.round(s / 60)) });
+  if (s < 86400) return t("ago.h", { n: Math.round(s / 3600) });
+  return t("ago.d", { n: Math.round(s / 86400) });
 }
 
-export function OnTheRecord() {
+export function OnTheRecord({ lang = "en" }: { lang?: Lang }) {
+  const t = makeT(lang);
+  const locale = LOCALE[lang];
   const state = useApi<StateJson>("/api/state", { refreshMs: 60_000 });
   const activity = useApi<ActivityJson>("/api/activity", { refreshMs: 60_000 });
   const s = state.data;
@@ -23,19 +26,19 @@ export function OnTheRecord() {
 
   const stats: { label: string; value: string; sub?: React.ReactNode }[] = s
     ? [
-        { label: "rent payments made", value: activity.data ? String(paid.length) : "…" },
-        { label: "USDC in the vault", value: formatUsdc(BigInt(s.totalAssets), { unit: false }) },
+        { label: t("rec.payments"), value: activity.data ? String(paid.length) : "…" },
+        { label: t("rec.inVault"), value: formatUsdc(BigInt(s.totalAssets), { unit: false, locale }) },
         {
-          label: "kept liquid for rent",
-          value: s.required !== null ? formatUsdc(BigInt(s.required), { unit: false }) : "–",
+          label: t("rec.liquid"),
+          value: s.required !== null ? formatUsdc(BigInt(s.required), { unit: false, locale }) : "–",
           sub: "on-chain required_reserve()",
         },
         {
-          label: "last payment",
-          value: last ? timeAgo(last.at) : activity.data ? "none yet" : "…",
+          label: t("rec.last"),
+          value: last ? timeAgo(last.at, t) : activity.data ? t("rec.none") : "…",
           sub: last ? (
             <Link href={`/receipt/${last.txHash}`} className="text-gold-300 hover:underline">
-              See the receipt
+              {t("rec.receipt")}
             </Link>
           ) : undefined,
         },
@@ -46,10 +49,10 @@ export function OnTheRecord() {
     <section aria-labelledby="record" className="mx-auto max-w-6xl px-6 py-16">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
         <h2 id="record" className="font-display text-3xl font-medium text-white">
-          On the record
+          {t("rec.title")}
         </h2>
         <p className="text-sm text-slate-400">
-          {offline ? "The demo vault is unreachable right now." : "Live from the demo vault on Stellar testnet."}
+          {offline ? t("rec.offline") : t("rec.live")}
         </p>
       </div>
       {!offline && (

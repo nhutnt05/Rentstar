@@ -7,6 +7,7 @@ import { useApi, type OracleRowJson } from "@/lib/api";
 import { formatDateTime, formatUsdc, parseDecimal } from "@/lib/format";
 import { rentCalc } from "@/lib/rentCalc";
 import { LOCAL_DECIMALS } from "@/components/actions/obligationForm";
+import { LOCALE, makeT, type Lang } from "@/lib/i18n";
 
 const PRESETS: Record<string, { amount: string; city: string }> = {
   CLP: { amount: "450000", city: "Santiago" },
@@ -15,9 +16,9 @@ const PRESETS: Record<string, { amount: string; city: string }> = {
 };
 
 /** "450,000 CLP": the code, not "$", so pesos are never read as dollars. */
-function localWithCode(minor: bigint, dec: number, code: string): string {
+function localWithCode(minor: bigint, dec: number, code: string, locale = "en-US"): string {
   const unit = 10n ** BigInt(dec);
-  const whole = new Intl.NumberFormat("en-US").format(minor / unit);
+  const whole = new Intl.NumberFormat(locale).format(minor / unit);
   const frac = dec > 0 && minor % unit !== 0n ? "." + (minor % unit).toString().padStart(dec, "0") : "";
   return `${whole}${frac} ${code}`;
 }
@@ -25,7 +26,9 @@ function localWithCode(minor: bigint, dec: number, code: string): string {
 const field =
   "block w-full rounded-lg border border-navy-700 bg-navy-950 px-3 py-2.5 text-white tabular-nums placeholder:text-slate-500 focus:border-gold-400 focus:outline-none";
 
-export function RentCalculator() {
+export function RentCalculator({ lang = "en" }: { lang?: Lang }) {
+  const t = makeT(lang);
+  const locale = LOCALE[lang];
   const oracle = useApi<{ rows: OracleRowJson[] }>("/api/oracle", { refreshMs: 0 });
   const [currency, setCurrency] = useState("CLP");
   const [amount, setAmount] = useState(PRESETS.CLP.amount);
@@ -57,11 +60,11 @@ export function RentCalculator() {
   return (
     <div className="grid gap-8 rounded-2xl border border-navy-800 bg-navy-900 p-6 sm:p-8 lg:grid-cols-[1fr_1.1fr]">
       <div>
-        <h2 className="font-display text-3xl font-medium text-white">What would your rent cost in USDC?</h2>
-        <p className="mt-3 text-slate-300">Type your monthly rent. No wallet, live oracle price.</p>
+        <h2 className="font-display text-3xl font-medium text-white">{t("calc.title")}</h2>
+        <p className="mt-3 text-slate-300">{t("calc.body")}</p>
         <div className="mt-6 grid grid-cols-[6.5rem_1fr] gap-3 sm:grid-cols-[6.5rem_1fr_6.5rem]">
           <label className="text-sm text-slate-300">
-            Currency
+            {t("calc.currency")}
             <select
               value={currency}
               onChange={(e) => {
@@ -76,55 +79,55 @@ export function RentCalculator() {
             </select>
           </label>
           <label className="text-sm text-slate-300">
-            Monthly rent
+            {t("calc.rent")}
             <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} className={`${field} mt-1`} />
           </label>
           <label className="text-sm text-slate-300">
-            Months
+            {t("calc.months")}
             <input inputMode="numeric" value={months} onChange={(e) => setMonths(e.target.value)} className={`${field} mt-1`} />
           </label>
         </div>
         {amount !== "" && (local === null || local <= 0n) && (
-          <p className="mt-2 text-xs text-amber-200">Enter an amount above 0 with at most {dec} decimals.</p>
+          <p className="mt-2 text-xs text-amber-200">{t("calc.badAmount", { dec })}</p>
         )}
-        {months !== "" && !monthsOk && <p className="mt-2 text-xs text-amber-200">Choose 1 to 36 months.</p>}
+        {months !== "" && !monthsOk && <p className="mt-2 text-xs text-amber-200">{t("calc.badMonths")}</p>}
       </div>
 
       <div className="flex flex-col justify-between rounded-xl bg-navy-950/60 p-6" aria-live="polite">
         {oracle.error ? (
-          <p className="text-amber-200">The price feed is unreachable right now ({oracle.error}).</p>
+          <p className="text-amber-200">{t("calc.offline", { error: oracle.error })}</p>
         ) : !result ? (
-          <p className="text-slate-400">{oracle.data ? "Fill in the rent to see the numbers." : "Reading the oracle price…"}</p>
+          <p className="text-slate-400">{oracle.data ? t("calc.fill") : t("calc.reading")}</p>
         ) : (
           <>
             <dl className="space-y-5">
               <div>
                 <dt className="text-sm text-slate-400">
-                  {local !== null && localWithCode(local, dec, currency)} a month is
+                  {local !== null && t("calc.perMonth", { amount: localWithCode(local, dec, currency, locale) })}
                 </dt>
                 <dd className="font-display text-5xl font-semibold tracking-tight text-white tabular-nums">
-                  {formatUsdc(result.calc.perMonth)}
+                  {formatUsdc(result.calc.perMonth, { locale })}
                 </dd>
               </div>
               <div className="grid grid-cols-2 gap-4 border-t border-navy-800 pt-4">
                 <div>
-                  <dt className="text-sm text-slate-400">Rentstar keeps liquid</dt>
-                  <dd className="text-xl font-semibold text-gold-300 tabular-nums">{formatUsdc(result.calc.keptLiquid)}</dd>
-                  <p className="mt-1 text-xs text-slate-400">next 35 days, plus an 8% cushion against FX moves</p>
+                  <dt className="text-sm text-slate-400">{t("calc.kept")}</dt>
+                  <dd className="text-xl font-semibold text-gold-300 tabular-nums">{formatUsdc(result.calc.keptLiquid, { locale })}</dd>
+                  <p className="mt-1 text-xs text-slate-400">{t("calc.keptNote")}</p>
                 </div>
                 <div>
-                  <dt className="text-sm text-slate-400">Whole lease, {n} months</dt>
-                  <dd className="text-xl font-semibold text-white tabular-nums">{formatUsdc(result.calc.wholeLease)}</dd>
-                  <p className="mt-1 text-xs text-slate-400">at today&apos;s rate; the rest can earn yield until due</p>
+                  <dt className="text-sm text-slate-400">{t("calc.lease", { n })}</dt>
+                  <dd className="text-xl font-semibold text-white tabular-nums">{formatUsdc(result.calc.wholeLease, { locale })}</dd>
+                  <p className="mt-1 text-xs text-slate-400">{t("calc.leaseNote")}</p>
                 </div>
               </div>
             </dl>
             <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
               <p className="text-xs text-slate-500">
-                {result.source} price, {formatDateTime(result.at)}. Computed by the Rentstar engine.
+                {t("calc.source", { source: result.source, at: formatDateTime(result.at) })}
               </p>
               <Link href="/app?readonly" className="rounded-full bg-gold-400 px-4 py-2 text-sm font-semibold text-navy-950 hover:bg-gold-300">
-                See it in the demo vault
+                {t("calc.see")}
               </Link>
             </div>
           </>
