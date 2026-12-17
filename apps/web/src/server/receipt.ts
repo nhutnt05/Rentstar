@@ -2,6 +2,7 @@
 // (demo, Türkiye, passkey vaults) and joins it with the obligation. Read-only, no key.
 import "server-only";
 import { contractYears, indexAmount } from "@rentstar/engine";
+import { rpc } from "@stellar/stellar-sdk";
 import { readActivity } from "./activity";
 import { registry } from "./sponsor";
 import { deployments, readVault } from "./vault";
@@ -27,6 +28,21 @@ export interface Receipt {
   due: bigint;
   paidAt: bigint;
   onTime: boolean;
+  /** Network fee the tx was charged (stroops of XLM, paid by whoever sent it, e.g. the keeper); null when RPC no longer has the tx. */
+  feeStroops: bigint | null;
+}
+
+const rpcUrl = () => process.env.TESTNET_RPC_URL?.trim() || "https://soroban-testnet.stellar.org";
+
+/** Fee charged, via RPC getTransaction + inspectChargedFees (SDK 17.5). RPC keeps about a week of history. */
+async function feeCharged(txHash: string): Promise<bigint | null> {
+  try {
+    const tx = await new rpc.Server(rpcUrl()).getTransaction(txHash);
+    if (tx.status !== rpc.Api.GetTransactionStatus.SUCCESS) return null;
+    return BigInt(rpc.inspectChargedFees(tx).charged.total);
+  } catch {
+    return null;
+  }
 }
 
 export const isTxHash = (s: string) => /^[0-9a-f]{64}$/.test(s);
@@ -67,6 +83,7 @@ export async function findReceipt(txHash: string): Promise<Receipt | null> {
       due,
       paidAt,
       onTime: paidAt <= due,
+      feeStroops: await feeCharged(txHash),
     };
   }
   return null;

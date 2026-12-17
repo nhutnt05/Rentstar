@@ -54,3 +54,43 @@ export function planOffset(
   const delta = at - cur.now;
   return { offset: cur.offset + delta, now: at, note: `to the pay window of the payment due ${new Date(Number(due) * 1000).toISOString().slice(0, 10)}` };
 }
+
+// ---- Ladder check (judge tour): simulate the owner's withdraw() without signing ----
+
+/** Contract error code in a simulation error ("HostError: Error(Contract, #3)"), or null. */
+export function contractErrorCode(simError: string | null | undefined): number | null {
+  const m = /Error\(Contract, #(\d+)\)/.exec(simError ?? "");
+  return m ? Number(m[1]) : null;
+}
+
+export const LADDER_BREACH = 3;
+
+/** Withdraw amounts to simulate: everything liquid, and the excess over the reserve (if any). */
+export function ladderProbeAmounts(liquid: bigint, reserve: bigint): { all: bigint | null; excess: bigint | null } {
+  return { all: liquid > 0n ? liquid : null, excess: liquid - reserve > 0n ? liquid - reserve : null };
+}
+
+export interface LadderProbe {
+  liquid: bigint;
+  reserve: bigint;
+  /** Simulation error of withdraw(all liquid); null = it would pass; undefined = not simulated. */
+  allError?: string | null;
+  /** Simulation error of withdraw(excess); null = it would pass; undefined = not simulated. */
+  excessError?: string | null;
+}
+
+/** Outcome of the ladder check. `ok` = the contract behaved as the ladder promises. */
+export function ladderProbeResult(p: LadderProbe, fmt: (v: bigint) => string): { ok: boolean; message: string } {
+  const sim = "Simulated on testnet RPC with the vault's real state; nothing was signed or sent.";
+  if (p.allError === undefined) return { ok: true, message: `The vault holds no liquid USDC, so there is nothing to withdraw. ${sim}` };
+  if (p.allError === null) {
+    return { ok: true, message: `Nothing is reserved right now (no payment due soon), so withdrawing all ${fmt(p.liquid)} USDC would pass. ${sim}` };
+  }
+  const code = contractErrorCode(p.allError);
+  if (code !== LADDER_BREACH) return { ok: false, message: `withdraw(${fmt(p.liquid)}) failed for another reason: ${p.allError.split("\n")[0]}` };
+  const parts = [`Blocked: withdraw(${fmt(p.liquid)} USDC) → LadderBreach (#3). The contract keeps ${fmt(p.reserve)} USDC for the upcoming rent.`];
+  if (p.excessError === null) parts.push(`withdraw(${fmt(p.liquid - p.reserve)}), the excess only, would pass.`);
+  else if (p.excessError) parts.push(`(withdraw of the excess also failed: ${p.excessError.split("\n")[0]})`);
+  parts.push(sim);
+  return { ok: p.excessError === undefined || p.excessError === null, message: parts.join(" ") };
+}

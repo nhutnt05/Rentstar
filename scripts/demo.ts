@@ -1,9 +1,9 @@
 // Demo controls (docs/03 §5 /api/demo/*, docs/04 /app demo panel). Signs ONLY as relayer (mock
 // oracle + mock pool admin) and keeper (vault demo operator, keeper calls). Never admin/tenant/landlord.
 import { readDeployments, type Deployments } from "./lib/deployments";
-import { other, send, view } from "./lib/chain";
+import { fmtUsdc, other, retryBusy, send, simulateError, view } from "./lib/chain";
 import { address } from "./lib/env";
-import { planOffset, type DueLike, type TimeTarget } from "./lib/demo-logic";
+import { ladderProbeAmounts, ladderProbeResult, planOffset, type DueLike, type TimeTarget } from "./lib/demo-logic";
 import { keeperOnce } from "./keeper";
 
 export interface DemoResult {
@@ -84,6 +84,20 @@ export function demoKeeper(vaultId?: string): Promise<DemoResult> {
     const message = entries.length ? entries.map((e) => `${e.action}${e.id !== undefined ? ` #${e.id}` : ""}: ${e.result}`).join("; ") : "Nothing to do: no payment due, reserve covered.";
     return { ok: entries.every((e) => e.result === "ok" || e.result.startsWith("noop")), message, txs };
   });
+}
+
+/**
+ * Ladder check for the judge tour: simulate the OWNER's withdraw() of everything liquid, then of
+ * the excess only. No key is used and nothing is sent: RPC runs the vault code on the real state.
+ */
+export async function demoLadderCheck(vaultId?: string): Promise<DemoResult> {
+  const vault = vaultId ?? deployed().contracts.vault;
+  const liquid = await retryBusy(() => view<bigint>(vault, "liquid"));
+  const reserve = await retryBusy(() => view<bigint>(vault, "required_reserve"));
+  const { all, excess } = ladderProbeAmounts(liquid, reserve);
+  const allError = all === null ? undefined : await simulateError(vault, "withdraw", { amount: all });
+  const excessError = allError && excess !== null ? await simulateError(vault, "withdraw", { amount: excess }) : undefined;
+  return { ...ladderProbeResult({ liquid, reserve, allError, excessError }, fmtUsdc), txs: [] };
 }
 
 /** Pause or unpause the mock yield pool (relayer = pool admin). */

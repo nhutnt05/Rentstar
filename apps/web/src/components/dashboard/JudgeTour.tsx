@@ -1,5 +1,5 @@
 "use client";
-// Judge tour (docs/10 §4): a guided 60-second demo on the demo vault. Each step is one sentence and
+// Judge tour (docs/10 §4): a guided 90-second demo on the demo vault. Each step is one sentence and
 // one action; actions use the same DEMO_MODE routes as the demo panel (relayer / keeper keys,
 // testnet only, never the visitor's wallet). The dashboard stays visible underneath.
 import Link from "next/link";
@@ -37,6 +37,12 @@ const STEPS: Step[] = [
     action: { label: "Shock CLP +12%", url: "/api/demo/shock", body: { currency: "CLP", bps: SHOCK_BPS } },
   },
   {
+    title: "The tenant tries to take it all back",
+    body: "Withdraw everything, rent included? The contract refuses: withdraw() ends with the ladder check, so only money above the reserve can leave. We simulate the owner's call on testnet; nothing is signed.",
+    focus: "tour-summary",
+    action: { label: "Try to withdraw everything", url: "/api/demo/ladder" },
+  },
+  {
     title: "Fast-forward to the due date",
     body: "Move the vault clock into the 3-day pay window of the next payment.",
     focus: "tour-ladder",
@@ -55,8 +61,9 @@ const STEPS: Step[] = [
   },
 ];
 
-export function JudgeTour({ onDone }: { onDone: () => void }) {
-  const [open, setOpen] = useState(false);
+/** autoStart: open at step 1 on mount (the landing page's "Try the demo" links to /app?readonly&tour). */
+export function JudgeTour({ onDone, autoStart = false }: { onDone: () => void; autoStart?: boolean }) {
+  const [open, setOpen] = useState(autoStart);
   const [i, setI] = useState(0);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Record<number, { ok: boolean; message: string; txs: { label: string; hash: string }[] }>>({});
@@ -122,7 +129,7 @@ export function JudgeTour({ onDone }: { onDone: () => void }) {
         }}
         className="rounded-full bg-gold-400 px-4 py-1.5 text-sm font-semibold text-navy-950 hover:bg-gold-300"
       >
-        Take the 60-second tour
+        Take the 90-second tour
       </button>
     );
   }

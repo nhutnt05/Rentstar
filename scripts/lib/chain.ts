@@ -28,6 +28,37 @@ export async function view<T>(contractId: string, fn: string, args: Args = {}): 
   return tx.result;
 }
 
+/**
+ * Simulates a call that needs someone else's auth (e.g. the owner's withdraw) without signing:
+ * RPC runs the contract on the real ledger state and only records auth. Returns the simulation
+ * error ("HostError: Error(Contract, #3)…") or null when it would pass. Never signs or sends.
+ */
+export async function simulateError(contractId: string, fn: string, args: Args = {}): Promise<string | null> {
+  return retryBusy(async () => {
+    const tx = await contract.Client.invoke(await client(contractId, null), fn, args);
+    const sim = tx.simulation as { error?: string } | undefined;
+    return sim?.error ? String(sim.error) : null;
+  });
+}
+
+/** RPC asked us to retry later: public testnet RPC under load answers {code: -32004, "preflight queue full; retry later"}. */
+export const isRpcBusy = (e: unknown): boolean => {
+  const text = `${(e as { message?: unknown })?.message ?? ""} ${(e as { code?: unknown })?.code ?? ""} ${String(e)}`;
+  return /-32004|preflight queue full/.test(text);
+};
+
+/** Runs `fn`, retrying up to 3 times (0.75 s, 1.5 s, 2.25 s) while the RPC is busy. */
+export async function retryBusy<T>(fn: () => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await fn();
+    } catch (e) {
+      if (attempt >= 4 || !isRpcBusy(e)) throw e;
+      await new Promise((r) => setTimeout(r, 750 * attempt));
+    }
+  }
+}
+
 /** Simulates a read-only call on mainnet (Reflector). Never signs or sends. */
 export async function viewMainnet<T>(contractId: string, fn: string, args: Args = {}): Promise<T> {
   const tx = await contract.Client.invoke<T>(await client(contractId, null, MAINNET), fn, args);

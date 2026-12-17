@@ -9,6 +9,7 @@ import { CopyLink } from "@/components/CopyLink";
 import { addressUrl, txUrl } from "@/components/TxLink";
 import { formatDate, formatLocal, formatUsdc } from "@/lib/format";
 import { LOCALE } from "@/lib/i18n";
+import { formatXlm, RPW, typicalTransferCost } from "@/lib/cost";
 import { getLang } from "@/server/lang";
 import { findReceipt, isTxHash } from "@/server/receipt";
 
@@ -120,6 +121,33 @@ async function ReceiptBody({ params }: { params: Promise<{ tx: string }> }) {
             </dd>
           </div>
         </dl>
+        <section aria-label={t("cost.title")} className="mt-5 rounded-xl bg-navy-950/5 p-4 text-sm">
+          <h2 className="font-semibold">{t("cost.title")}</h2>
+          <dl className="mt-2 grid gap-1.5">
+            <div className="flex justify-between gap-3">
+              <dt className="text-navy-950/70">{t("cost.network")}</dt>
+              <dd className="tabular-nums">
+                {r.feeStroops !== null ? (
+                  `${formatXlm(r.feeStroops)} XLM`
+                ) : (
+                  <a href={txUrl(r.txHash)} target="_blank" rel="noopener noreferrer" className="underline">
+                    {t("cost.gone")}
+                  </a>
+                )}
+              </dd>
+            </div>
+            <div className="flex justify-between gap-3">
+              <dt className="text-navy-950/70">{t("cost.typical", { pct: RPW.pct })}</dt>
+              <dd className="tabular-nums">≈ {formatUsdc(typicalTransferCost(r.usdc), { digits: 2, locale })}</dd>
+            </div>
+          </dl>
+          <p className="mt-2 text-xs text-navy-950/60">
+            {t("cost.note", { source: RPW.source })}{" "}
+            <a href={RPW.url} target="_blank" rel="noopener noreferrer" className="underline">
+              remittanceprices.worldbank.org
+            </a>
+          </p>
+        </section>
         <Link
           href={`/record/${r.vault}`}
           className="mt-5 inline-block rounded-full bg-navy-950 px-4 py-2 text-sm font-semibold text-[#f7f3e8] hover:bg-navy-800"

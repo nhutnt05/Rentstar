@@ -105,7 +105,18 @@ pnpm demo:reset                 # build, deploy, regenerate clients, seed the de
 pnpm dev
 ```
 
-**Host the live demo.** One small server runs web + relayer + keeper behind Caddy: see [ops/HOSTING.md](ops/HOSTING.md). `GET /api/health` and the dashboard header show whether the keeper and relayer are running.
+**Host the live demo (Railway).** The root `Dockerfile` runs web + relayer + keeper in one container
+(`scripts/railway-start.sh`); they share `logs/`, so give the service one volume.
+1. Railway → New project → Deploy from GitHub repo → this repo. It builds the root `Dockerfile`.
+2. Service → Variables: everything in `.env.example` you use, at least `RELAYER_SECRET`,
+   `KEEPER_SECRET`, `AGENT_SECRET`, `DEMO_MODE=true`, `REFLECTOR_FX_MAINNET`, `REFLECTOR_FX_TESTNET`,
+   `USDC_TESTNET`, `USDC_ISSUER`. Never `ADMIN_SECRET`, `TENANT_SECRET` or `LANDLORD_SECRET`
+   (the start script unsets them anyway).
+3. Service → right-click → Attach volume, mount path `/app/logs`.
+4. Settings → Networking → Generate Domain; Settings → Healthcheck path `/api/health`.
+5. Set `APP_URL` to the generated `https://….up.railway.app` (Telegram alert links), redeploy.
+
+`GET /api/health` and the dashboard header show whether the keeper and relayer are running.
 
 ## Deployed contracts (testnet)
 

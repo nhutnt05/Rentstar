@@ -6,7 +6,9 @@ import { SkeletonCard } from "@/components/dashboard/Card";
 import { PasskeySetup } from "@/components/PasskeyPanel";
 import { AddressLink } from "@/components/TxLink";
 import type { StateJson } from "@/lib/api";
+import Link from "next/link";
 import { useReadOnlyParam } from "@/lib/readonly";
+import { switchVault } from "@/lib/vaultParam";
 import { useOwnerVault } from "./useOwnerVault";
 
 export type OwnerCtx = ReturnType<typeof useOwnerVault> & { s: StateJson };
@@ -32,7 +34,19 @@ export function OwnerPage({ title, what, children }: { title: string; what: stri
       {s && w.address && !ctx.isOwner && !w.passkey && (
         <Banner tone="amber">
           Only the vault owner can sign these actions. Connected: <AddressLink address={w.address!} />, owner:{" "}
-          <AddressLink address={s.owner} />.
+          <AddressLink address={s.owner} />.{" "}
+          {w.sandbox?.vault && w.sandbox.vault !== s.vault ? (
+            <button
+              onClick={() => switchVault(w.sandbox!.vault!)}
+              className="ml-1 inline-block rounded-md bg-gold-400 px-3 py-1 font-semibold text-navy-950 hover:bg-gold-300"
+            >
+              Open your vault
+            </button>
+          ) : (
+            <Link href="/app" className="underline">
+              Get a vault of your own (Try it yourself, on the dashboard)
+            </Link>
+          )}
         </Banner>
       )}
       {w.wrongNetwork && <Banner tone="red">Switch your wallet to Stellar TESTNET to sign.</Banner>}

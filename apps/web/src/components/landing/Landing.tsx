@@ -77,7 +77,7 @@ export function Landing({ lang }: { lang: Lang }) {
           </p>
           <div className="mt-9 flex flex-wrap items-center gap-3">
             <Link
-              href="/app?readonly"
+              href="/app?readonly&tour"
               className="rounded-full bg-gold-400 px-6 py-3 font-semibold text-navy-950 hover:bg-gold-300"
             >
               {t("hero.demo")}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DAY, nextDue, planOffset, PAY_WINDOW_MARGIN, type DueLike } from "./demo-logic";
+import { contractErrorCode, DAY, LADDER_BREACH, ladderProbeAmounts, ladderProbeResult, nextDue, planOffset, PAY_WINDOW_MARGIN, type DueLike } from "./demo-logic";
 
 const NOW = 1_800_000_000n;
 const ob = (p: Partial<DueLike> = {}): DueLike => ({
@@ -29,5 +29,39 @@ describe("planOffset", () => {
   it("nothing to do when already payable or nothing scheduled", () => {
     expect(planOffset({ to: "next-due" }, cur([ob({ first_due: NOW + DAY })]))).toBeNull();
     expect(planOffset({ to: "next-due" }, cur([]))).toBeNull();
+  });
+});
+
+describe("ladder check", () => {
+  const fmt = (v: bigint) => v.toString();
+  it("reads the contract error code", () => {
+    expect(contractErrorCode("HostError: Error(Contract, #3)\nmore")).toBe(LADDER_BREACH);
+    expect(contractErrorCode("HostError: Error(Auth, InvalidAction)")).toBeNull();
+    expect(contractErrorCode(null)).toBeNull();
+  });
+  it("amounts: all liquid and the excess, none when not positive", () => {
+    expect(ladderProbeAmounts(100n, 40n)).toEqual({ all: 100n, excess: 60n });
+    expect(ladderProbeAmounts(30n, 40n)).toEqual({ all: 30n, excess: null });
+    expect(ladderProbeAmounts(0n, 0n)).toEqual({ all: null, excess: null });
+  });
+  it("breach on all, excess passes: ok, names both", () => {
+    const r = ladderProbeResult({ liquid: 100n, reserve: 40n, allError: "Error(Contract, #3)", excessError: null }, fmt);
+    expect(r.ok).toBe(true);
+    expect(r.message).toContain("LadderBreach (#3)");
+    expect(r.message).toContain("withdraw(60)");
+  });
+  it("breach with nothing free: ok", () => {
+    expect(ladderProbeResult({ liquid: 30n, reserve: 40n, allError: "Error(Contract, #3)" }, fmt).ok).toBe(true);
+  });
+  it("another error is reported as a failure", () => {
+    const r = ladderProbeResult({ liquid: 100n, reserve: 40n, allError: "Error(Contract, #8)" }, fmt);
+    expect(r.ok).toBe(false);
+  });
+  it("excess failing too is a failure", () => {
+    expect(ladderProbeResult({ liquid: 100n, reserve: 40n, allError: "Error(Contract, #3)", excessError: "Error(Contract, #3)" }, fmt).ok).toBe(false);
+  });
+  it("nothing reserved or nothing liquid: ok, says so", () => {
+    expect(ladderProbeResult({ liquid: 100n, reserve: 0n, allError: null }, fmt).message).toContain("Nothing is reserved");
+    expect(ladderProbeResult({ liquid: 0n, reserve: 0n }, fmt).message).toContain("no liquid USDC");
   });
 });

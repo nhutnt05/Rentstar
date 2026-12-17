@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useApi, type StateJson } from "@/lib/api";
 import type { ActivityJson } from "@/lib/activity";
 import { formatUsdc } from "@/lib/format";
+import { formatXlm, MEASURED_PAY, RPW } from "@/lib/cost";
+import { txUrl } from "@/components/TxLink";
 import { LOCALE, makeT, type Lang, type T } from "@/lib/i18n";
 
 function timeAgo(iso: string, t: T): string {
@@ -68,6 +70,19 @@ export function OnTheRecord({ lang = "en" }: { lang?: Lang }) {
           ))}
         </dl>
       )}
+      <p className="mt-6 max-w-3xl text-sm leading-relaxed text-slate-300">
+        {t("rec.cost", { pct: RPW.pct })}{" "}
+        <a href={txUrl(MEASURED_PAY.tx)} target="_blank" rel="noopener noreferrer" className="text-gold-300 hover:underline">
+          {t("rec.costTx", { xlm: formatXlm(MEASURED_PAY.feeStroops) })}
+        </a>
+        .{" "}
+        <span className="text-slate-500">
+          {t("rec.costNote")}{" "}
+          <a href={RPW.url} target="_blank" rel="noopener noreferrer" className="underline-offset-2 hover:underline">
+            {RPW.source}
+          </a>
+        </span>
+      </p>
     </section>
   );
 }

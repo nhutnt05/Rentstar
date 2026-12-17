@@ -11,7 +11,7 @@ import { useApi, type OracleRowJson, type StateJson } from "@/lib/api";
 import { ServiceStatus } from "./ServiceStatus";
 import type { ActivityJson } from "@/lib/activity";
 import { formatDate, formatDateTime, formatUsdc } from "@/lib/format";
-import { useReadOnlyParam } from "@/lib/readonly";
+import { useReadOnlyParam, useUrlParam } from "@/lib/readonly";
 import { switchVault } from "@/lib/vaultParam";
 import { useWallet } from "@/lib/wallet";
 import { ActivityFeed } from "./ActivityFeed";
@@ -33,6 +33,7 @@ export function Dashboard() {
   // Read-only preview without a wallet (judges without Freighter): button below or /app?readonly.
   const [previewClicked, setReadOnly] = useState(false);
   const readOnlyParam = useReadOnlyParam();
+  const tourParam = useUrlParam("tour") !== null;
   const readOnly = previewClicked || readOnlyParam;
   const connected = Boolean(w.address) || readOnly;
   const state = useApi<StateJson>("/api/state", { enabled: connected });
@@ -146,9 +147,9 @@ export function Dashboard() {
           {demo.data?.enabled && s.vault === s.vaults.main && (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gold-400/30 bg-gold-400/5 px-4 py-3 lg:col-span-2">
               <p className="text-sm text-slate-200">
-                New here? Five steps show a currency shock, an on-time payment and its public receipt.
+                New here? Six steps show a currency shock, a blocked withdrawal, an on-time payment and its public receipt.
               </p>
-              <JudgeTour onDone={reloadAll} />
+              <JudgeTour onDone={reloadAll} autoStart={tourParam} />
             </div>
           )}
           <div id="tour-summary" className="grid scroll-mt-24 gap-5 lg:col-span-2 lg:grid-cols-2">

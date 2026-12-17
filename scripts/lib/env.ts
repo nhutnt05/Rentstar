@@ -42,7 +42,10 @@ export function stellar(args: string[]): string {
 export type Role = "admin" | "relayer" | "keeper" | "agent" | "tenant" | "landlord";
 export const ROLES: Role[] = ["admin", "relayer", "keeper", "agent", "tenant", "landlord"];
 
-const cache = new Map<Role, Keypair>();
+// On globalThis: Next dev gives each route (and each hot reload) its own copy of this module, so a
+// module-level Map would call the CLI again and again. One CLI call per role per process.
+const g = globalThis as typeof globalThis & { __rentstarKeys?: Map<Role, Keypair> };
+const cache = (g.__rentstarKeys ??= new Map<Role, Keypair>());
 
 /**
  * `stellar keys secret <role>`, retried twice. Seen on Windows during the Day 10 / P3 run: the CLI
