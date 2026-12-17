@@ -7,7 +7,6 @@ const nav = [
   { href: "/app", label: "nav.dashboard" },
   { href: "/app/obligations", label: "nav.obligations" },
   { href: "/app/deposit", label: "nav.deposit" },
-  { href: "/verify", label: "nav.verify" },
 ] as const;
 
 export function Header() {

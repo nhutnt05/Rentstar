@@ -6,12 +6,17 @@
     "node": ">=22.12.0"
   },
   "scripts": {
+    "dev": "pnpm run --no-bail \"/^dev:/\"",
+    "dev:web": "pnpm --filter @rentstar/web dev",
+    "dev:relayer": "pnpm relayer",
+    "dev:keeper": "pnpm keeper",
     "contracts:build": "stellar contract build --manifest-path contracts/Cargo.toml",
     "contracts:test": "cargo test --manifest-path contracts/Cargo.toml",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "recycle": "pnpm --filter @rentstar/scripts recycle",
     "deploy:testnet": "pnpm --filter @rentstar/scripts deploy:testnet",
+    "bindings:build": "pnpm --filter \"./packages/bindings/*\" build",
     "bindings": "pnpm --filter @rentstar/scripts bindings",
     "seed:demo": "pnpm --filter @rentstar/scripts seed",
     "relayer": "pnpm --filter @rentstar/scripts relayer",
@@ -20,8 +25,7 @@
     "faucet:refill": "pnpm --filter @rentstar/scripts faucet:refill",
     "keeper": "pnpm --filter @rentstar/scripts keeper",
     "e2e": "pnpm --filter @rentstar/scripts e2e",
-    "smoke": "pnpm --filter @rentstar/scripts smoke",
-    "evidence": "pnpm --filter @rentstar/scripts evidence"
+    "smoke": "pnpm --filter @rentstar/scripts smoke"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

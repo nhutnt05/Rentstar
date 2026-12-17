@@ -37,6 +37,6 @@ export function LangSwitcher() {
 }
 
 /** Header nav labels in the current language. */
-export function NavLabel({ k }: { k: "nav.dashboard" | "nav.obligations" | "nav.deposit" | "nav.verify" | "nav.testnet" }) {
+export function NavLabel({ k }: { k: "nav.dashboard" | "nav.obligations" | "nav.deposit" | "nav.testnet" }) {
   return <>{useLang().t(k)}</>;
 }

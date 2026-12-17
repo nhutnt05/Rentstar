@@ -16,8 +16,7 @@
     "tw": "tsx --env-file-if-exists=../.env tw.ts",
     "tr:setup": "tsx --env-file-if-exists=../.env tr.ts",
     "faucet:refill": "tsx --env-file-if-exists=../.env faucet.ts",
-    "smoke": "tsx --env-file-if-exists=../.env smoke.ts",
-    "evidence": "tsx evidence.ts"
+    "smoke": "tsx --env-file-if-exists=../.env smoke.ts"
   },
   "dependencies": {
     "@stellar/stellar-sdk": "17.5.0",
@@ -33,6 +32,6 @@
     "./agent": "./agent.ts",
     "./tw": "./tw.ts",
     "./lib/env": "./lib/env.ts",
-    "./lib/evidence-logic": "./lib/evidence-logic.ts"
+    "./lib/heartbeat": "./lib/heartbeat.ts"
   }
 }

@@ -6,6 +6,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { fmtUsdc, send, view } from "./lib/chain";
 import { readDeployments, ROOT } from "./lib/deployments";
+import { beat } from "./lib/heartbeat";
 import { ALERT_REPEAT_SECS_DEFAULT, alertDecision, alertText, sendTelegram, type AlertState } from "./lib/alert-logic";
 import {
   classifyError,
@@ -141,7 +142,18 @@ async function main(): Promise<void> {
   // Main demo vault and the Türkiye-mode vault (sandbox vaults run on demand via /api/demo/keeper).
   const vaults = [d.contracts.vault, d.trVault?.vault].filter((v): v is string => Boolean(v));
   for (;;) {
-    for (const v of vaults) await keeperOnce(v);
+    // One failing vault or RPC hiccup must not kill the loop: log it, beat "error", retry next pass.
+    const errors: string[] = [];
+    for (const v of vaults) {
+      try {
+        await keeperOnce(v);
+      } catch (e) {
+        const msg = String((e as Error)?.message ?? e).split("\n")[0] ?? "";
+        errors.push(`${v.slice(0, 6)}: ${msg}`);
+        console.log(`keeper pass failed for ${v}: ${msg}`);
+      }
+    }
+    beat(ROOT, "keeper", { intervalSecs: every / 1000, ok: errors.length === 0, ...(errors.length ? { note: errors.join("; ").slice(0, 300) } : {}) });
     if (once) return;
     await sleep(every);
   }

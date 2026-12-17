@@ -8,6 +8,7 @@ import { PasskeySetup } from "@/components/PasskeyPanel";
 import { SandboxGuide } from "@/components/sandbox/SandboxGuide";
 import { AddressLink } from "@/components/TxLink";
 import { useApi, type OracleRowJson, type StateJson } from "@/lib/api";
+import { ServiceStatus } from "./ServiceStatus";
 import type { ActivityJson } from "@/lib/activity";
 import { formatDate, formatDateTime, formatUsdc } from "@/lib/format";
 import { useReadOnlyParam } from "@/lib/readonly";
@@ -231,6 +232,7 @@ function VaultHeader({ s, updatedAt, loading, onRefresh }: { s: StateJson; updat
       )}
       {s.demoMode && <span className="rounded-md bg-navy-700 px-2 py-0.5 text-xs font-medium text-slate-200">Demo mode</span>}
       {s.breaker && <span className="rounded-md bg-short/15 px-2 py-0.5 text-xs font-medium text-red-200">✕ Circuit breaker on</span>}
+      <ServiceStatus />
       <span className="text-xs text-slate-400" title={`Vault clock: ${formatDateTime(s.now)}`}>
         {updatedAt ? `Updated ${new Date(updatedAt).toLocaleTimeString("en-US", { hour12: false })}` : ""}
       </span>

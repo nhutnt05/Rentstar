@@ -44,6 +44,22 @@ export const ROLES: Role[] = ["admin", "relayer", "keeper", "agent", "tenant", "
 
 const cache = new Map<Role, Keypair>();
 
+/**
+ * `stellar keys secret <role>`, retried twice. Seen on Windows during the Day 10 / P3 run: the CLI
+ * exited once with 0xC0000142 (process failed to initialise) and the request got a 500. Hosted
+ * deployments set *_SECRET in .env and never reach this path.
+ */
+function secretFromCli(role: Role): string {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return stellar(["keys", "secret", role]);
+    } catch (e) {
+      if (attempt >= 3) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300 * attempt); // sync pause, keypair() is sync
+    }
+  }
+}
+
 export function keypair(role: Role): Keypair {
   // Set by apps/web/next.config.ts: the web server may only sign as these roles.
   const allowed = process.env.RENTSTAR_ALLOWED_ROLES?.split(",");
@@ -51,7 +67,7 @@ export function keypair(role: Role): Keypair {
   const hit = cache.get(role);
   if (hit) return hit;
   const fromEnv = process.env[`${role.toUpperCase()}_SECRET`]?.trim();
-  const secret = fromEnv || stellar(["keys", "secret", role]);
+  const secret = fromEnv || secretFromCli(role);
   const kp = Keypair.fromSecret(secret);
   cache.set(role, kp);
   return kp;

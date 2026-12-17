@@ -74,17 +74,38 @@ rentstar/
 
 ## Docs
 
-## Quick start (filled in as we build)
+## Quick start
+
+The contracts are already deployed on testnet (addresses below), so you can run the app without deploying anything.
+
+**Look around (no keys, no Rust, no Stellar CLI).** Needs Node 22.12+ and pnpm.
 
 ```bash
-# prerequisites: rust + wasm32v1-none target, stellar CLI, node 20+, pnpm
 pnpm install
-pnpm contracts:build && pnpm contracts:test
-cp .env.example .env            # fill testnet keys
-pnpm deploy:testnet             # deploys contracts, writes deployments/testnet.json
-pnpm bindings                   # regenerate TS clients
-pnpm dev                        # web + keeper + relayer
+pnpm bindings:build             # compile the generated contract clients
+cp .env.example .env            # then set DEMO_MODE=false: the demo controls need the keys below
+pnpm dev:web                    # http://localhost:3000
 ```
+
+Dashboard, receipts and rent records read the live testnet contracts.
+
+**Run everything (web + relayer + keeper).** Also needs the relayer, keeper and agent testnet keys of this deployment, in `.env` or as `stellar keys` identities with those names.
+
+```bash
+pnpm dev                        # all three, one terminal; Ctrl+C stops them
+```
+
+Each part also runs alone: `pnpm dev:web`, `pnpm relayer`, `pnpm keeper` (the last two accept `--once`).
+
+**Deploy your own copy.** Needs Rust with the `wasm32v1-none` target, the Stellar CLI, and funded testnet keys for every role in `.env.example`. This replaces the addresses in `deployments/testnet.json`.
+
+```bash
+pnpm contracts:test
+pnpm demo:reset                 # build, deploy, regenerate clients, seed the demo
+pnpm dev
+```
+
+**Host the live demo.** One small server runs web + relayer + keeper behind Caddy: see [ops/HOSTING.md](ops/HOSTING.md). `GET /api/health` and the dashboard header show whether the keeper and relayer are running.
 
 ## Deployed contracts (testnet)
 

@@ -4,7 +4,8 @@
 import { pathToFileURL } from "node:url";
 import { env } from "./lib/env";
 import { other, send, view, viewMainnet } from "./lib/chain";
-import { readDeployments } from "./lib/deployments";
+import { readDeployments, ROOT } from "./lib/deployments";
+import { beat } from "./lib/heartbeat";
 import { rescale, shouldPush, type Quote } from "./lib/relay";
 
 const INTERVAL_MS = 5 * 60 * 1000;
@@ -127,7 +128,20 @@ async function main(): Promise<void> {
   if (!d) throw new Error("no deployments/testnet.json — run pnpm deploy:testnet first");
   const once = process.argv.includes("--once");
   for (;;) {
-    await relayOnce(d.contracts.mockOracle);
+    // A failed pass is logged and retried next interval; the process keeps running.
+    try {
+      const logs = await relayOnce(d.contracts.mockOracle);
+      const failed = logs.filter((l) => l.note?.startsWith("error"));
+      beat(ROOT, "relayer", {
+        intervalSecs: INTERVAL_MS / 1000,
+        ok: failed.length === 0,
+        ...(failed.length ? { note: failed.map((l) => `${l.currency}: ${l.note}`).join("; ").slice(0, 300) } : {}),
+      });
+    } catch (e) {
+      const msg = String((e as Error)?.message ?? e).split("\n")[0] ?? "";
+      console.log(`relayer pass failed: ${msg}`);
+      beat(ROOT, "relayer", { intervalSecs: INTERVAL_MS / 1000, ok: false, note: msg.slice(0, 300) });
+    }
     if (once) {
       console.table(await getOracleSnapshot());
       return;

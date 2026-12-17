@@ -18,7 +18,6 @@ const en = {
   "nav.dashboard": "Dashboard",
   "nav.obligations": "Obligations",
   "nav.deposit": "Deposit",
-  "nav.verify": "Verify",
   "nav.testnet": "Testnet",
   "lang.label": "Language",
 
@@ -286,7 +285,6 @@ const es: Dict = {
   "nav.dashboard": "Panel",
   "nav.obligations": "Pagos",
   "nav.deposit": "Depositar",
-  "nav.verify": "Verificar",
   "nav.testnet": "Testnet",
   "lang.label": "Idioma",
 
@@ -541,7 +539,6 @@ const tr: Dict = {
   "nav.dashboard": "Panel",
   "nav.obligations": "Ödemeler",
   "nav.deposit": "Yatır",
-  "nav.verify": "Doğrula",
   "nav.testnet": "Testnet",
   "lang.label": "Dil",
 

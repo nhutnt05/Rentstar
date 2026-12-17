@@ -198,9 +198,6 @@ function ProposalCard({
         <button className="text-xs font-medium text-gold-300 hover:text-gold-400" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
           {open ? "Show less" : e.risks.length ? `Read more and ${e.risks.length} risk${e.risks.length === 1 ? "" : "s"}` : "Read more"}
         </button>
-        <span className="text-[11px] text-slate-500" title={e.note}>
-          {e.source === "llm" ? `AI text · ${e.model ?? ""}` : "Template text"}
-        </span>
       </div>
 
       <div className="mt-auto pt-3">

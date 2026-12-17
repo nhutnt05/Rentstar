@@ -307,7 +307,7 @@ async function main(): Promise<void> {
 
   const secs = Math.round((Date.now() - t0) / 1000);
   console.log(`\n${n - failed}/${n} steps passed, ${covered.size} function checks, ${secs} s`);
-  // Summary for `pnpm evidence` -> /verify (no secrets: step names and counts only).
+  // Summary of the last run in logs/smoke.json (no secrets: step names and counts only).
   mkdirSync(resolve(ROOT, "logs"), { recursive: true });
   writeFileSync(
     resolve(ROOT, "logs/smoke.json"),
