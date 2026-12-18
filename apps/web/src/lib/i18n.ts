@@ -284,6 +284,12 @@ const en = {
   "wb.passkeySub": "Face ID or fingerprint. No extension needed.",
   "wb.createSub": "Rentstar pays the network fees.",
   "wb.note": "Passkey accounts: {note}.",
+  "gate.vault": "Connect your wallet to see your vault",
+  "gate.manage": "Connect your wallet to manage your rent",
+  "gate.deposit": "Connect your wallet to deposit or withdraw",
+  "gate.body": "Rentstar reads your rent reserve, upcoming payments and FX rates from Stellar testnet. Use Freighter set to Testnet, or a passkey (no extension: a smart account whose fees Rentstar pays).",
+  "gate.connect": "Connect wallet",
+  "gate.preview": "No wallet? View the demo vault read-only",
 } as const;
 
 export type Key = keyof typeof en;
@@ -549,6 +555,12 @@ const es: Dict = {
   "wb.passkeySub": "Face ID o huella. Sin extensión.",
   "wb.createSub": "Rentstar paga las comisiones de la red.",
   "wb.note": "Cuentas passkey: {note}.",
+  "gate.vault": "Conecta tu billetera para ver tu bóveda",
+  "gate.manage": "Conecta tu billetera para gestionar tu arriendo",
+  "gate.deposit": "Conecta tu billetera para depositar o retirar",
+  "gate.body": "Rentstar lee tu reserva de arriendo, los próximos pagos y los tipos de cambio desde Stellar testnet. Usa Freighter en Testnet o una passkey (sin extensión: una smart account cuyas comisiones paga Rentstar).",
+  "gate.connect": "Conectar billetera",
+  "gate.preview": "¿Sin billetera? Mira la bóveda demo en modo lectura",
 };
 
 const tr: Dict = {
@@ -811,6 +823,12 @@ const tr: Dict = {
   "wb.passkeySub": "Face ID veya parmak izi. Eklenti gerekmez.",
   "wb.createSub": "Ağ ücretlerini Rentstar öder.",
   "wb.note": "Passkey hesapları: {note}.",
+  "gate.vault": "Kasanızı görmek için cüzdanınızı bağlayın",
+  "gate.manage": "Kiranızı yönetmek için cüzdanınızı bağlayın",
+  "gate.deposit": "Yatırmak veya çekmek için cüzdanınızı bağlayın",
+  "gate.body": "Rentstar kira rezervinizi, yaklaşan ödemeleri ve döviz kurlarını Stellar testnet'ten okur. Testnet'e ayarlı Freighter'ı veya bir passkey'i kullanın (eklenti yok: ücretlerini Rentstar'ın ödediği bir akıllı hesap).",
+  "gate.connect": "Cüzdanı bağla",
+  "gate.preview": "Cüzdanınız yok mu? Demo kasayı salt okunur görün",
 };
 
 /** Exported for the completeness test. */

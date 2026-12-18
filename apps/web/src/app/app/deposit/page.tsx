@@ -4,7 +4,7 @@ import { OwnerPage } from "@/components/actions/OwnerPage";
 
 export default function DepositPage() {
   return (
-    <OwnerPage title="Deposit & withdraw" what="deposit or withdraw">
+    <OwnerPage title="Deposit & withdraw" what="deposit">
       {({ s, canSign, writer, state }) => (
         <div className="grid gap-5 lg:grid-cols-2">
           <DepositCard s={s} canSign={canSign} writer={writer} onDone={state.reload} />

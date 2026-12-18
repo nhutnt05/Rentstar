@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useLang } from "@/lib/lang";
 import { PasskeyConnect } from "./PasskeyPanel";
 
 /** Page frame for /app/* screens: title row (+ optional right side) and stacked content. */
@@ -28,36 +29,37 @@ export function Banner({ tone, children }: { tone: "red" | "amber" | "green" | "
   );
 }
 
+/** What the wallet gate asks the visitor to connect for (one translated title each). */
+export type GateWhat = "vault" | "manage" | "deposit";
+
 export function NotConnected({
   onConnect,
   onPreview,
-  what = "see your vault",
+  what = "vault",
 }: {
   onConnect: () => void;
   onPreview?: () => void;
-  what?: string;
+  what?: GateWhat;
 }) {
+  const { t } = useLang();
   return (
     <section className="rounded-2xl border border-navy-800 bg-navy-900 p-10 text-center">
       <p className="text-4xl" aria-hidden>
         ⭐
       </p>
-      <h2 className="mt-3 font-display text-2xl font-semibold text-white">Connect your wallet to {what}</h2>
-      <p className="mx-auto mt-2 max-w-md text-slate-300">
-        Rentstar reads your rent reserve, upcoming payments and FX rates from Stellar testnet. Use Freighter set to
-        Testnet, or a passkey (no extension: a smart account whose fees Rentstar pays).
-      </p>
+      <h2 className="mt-3 font-display text-2xl font-semibold text-white">{t(`gate.${what}`)}</h2>
+      <p className="mx-auto mt-2 max-w-md text-slate-300">{t("gate.body")}</p>
       <button
         onClick={onConnect}
         className="mt-6 rounded-full bg-gold-400 px-5 py-2.5 font-semibold text-navy-950 hover:bg-gold-300"
       >
-        Connect wallet
+        {t("gate.connect")}
       </button>
       <PasskeyConnect />
       {onPreview && (
         <p className="mt-4">
           <button onClick={onPreview} className="text-sm text-gold-300 underline-offset-2 hover:underline">
-            No wallet? View the demo vault read-only
+            {t("gate.preview")}
           </button>
         </p>
       )}

@@ -11,7 +11,7 @@ export default function ObligationsPage() {
   const readOnly = useReadOnlyParam();
   const oracle = useApi<{ rows: OracleRowJson[] }>("/api/oracle", { enabled: Boolean(w.address) || readOnly, refreshMs: 60_000 });
   return (
-    <OwnerPage title="Obligations" what="manage your rent">
+    <OwnerPage title="Obligations" what="manage">
       {({ s, canSign, writer, state }) => (
         <div className="space-y-5">
           <ObligationList obligations={s.obligations} />

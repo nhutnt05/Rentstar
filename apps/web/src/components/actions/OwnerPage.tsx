@@ -1,7 +1,7 @@
 "use client";
 // Shared frame for owner-action pages: connect gate, loading, owner/network banners.
 import type { ReactNode } from "react";
-import { Banner, NotConnected, PageShell } from "@/components/AppChrome";
+import { Banner, NotConnected, PageShell, type GateWhat } from "@/components/AppChrome";
 import { SkeletonCard } from "@/components/dashboard/Card";
 import { PasskeySetup } from "@/components/PasskeyPanel";
 import { AddressLink } from "@/components/TxLink";
@@ -13,7 +13,7 @@ import { useOwnerVault } from "./useOwnerVault";
 
 export type OwnerCtx = ReturnType<typeof useOwnerVault> & { s: StateJson };
 
-export function OwnerPage({ title, what, children }: { title: string; what: string; children: (ctx: OwnerCtx) => ReactNode }) {
+export function OwnerPage({ title, what, children }: { title: string; what: GateWhat; children: (ctx: OwnerCtx) => ReactNode }) {
   const readOnly = useReadOnlyParam();
   const ctx = useOwnerVault(readOnly);
   const { w, state, s } = ctx;

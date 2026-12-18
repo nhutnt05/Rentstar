@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Banner } from "@/components/AppChrome";
 import { AddressLink, TxLink } from "@/components/TxLink";
 import { formatUsdc } from "@/lib/format";
+import { useLang } from "@/lib/lang";
 import { DEMO_TOPUP } from "@/lib/passkeyConfig";
 import { currentVault, switchVault } from "@/lib/vaultParam";
 import { useWallet } from "@/lib/wallet";
@@ -14,17 +15,18 @@ export const UNAUDITED = "demo, unaudited";
 /** "Create passkey account" / "Sign in with passkey": no browser extension needed. */
 export function PasskeyConnect({ compact = false }: { compact?: boolean }) {
   const w = useWallet();
+  const { t } = useLang();
   const btn = compact
     ? "rounded-full border border-gold-400/60 px-3 py-1.5 text-sm text-gold-300 hover:bg-navy-800 disabled:opacity-50"
     : "rounded-full border border-gold-400/60 px-5 py-2.5 font-semibold text-gold-300 hover:bg-navy-800 disabled:opacity-50";
   return (
     <div className={compact ? "flex items-center gap-2" : "mt-4 flex flex-wrap items-center justify-center gap-3"}>
       <button className={btn} disabled={w.busy} onClick={() => void w.connectPasskey("signin")}>
-        {w.busy ? "Waiting for passkey…" : "Sign in with passkey"}
+        {w.busy ? t("sb.b.passkeyWait") : t("sb.b.passkeyHave")}
       </button>
       {!compact && (
         <button className={btn} disabled={w.busy} onClick={() => void w.connectPasskey("create")}>
-          Create passkey account
+          {t("sb.b.passkeyCreate")}
         </button>
       )}
       <span className="rounded bg-risk/15 px-2 py-0.5 text-xs text-amber-200" title="smart-account-kit: unaudited integration software">

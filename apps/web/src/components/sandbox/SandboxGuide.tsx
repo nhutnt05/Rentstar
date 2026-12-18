@@ -120,7 +120,7 @@ export function SandboxGuide({ s, events, onDone }: { s: StateJson | null; event
       {t("sb.openMine")}
     </button>
   );
-  const usdcText = sb?.usdc != null ? usdc(BigInt(sb.usdc)) : null;
+  const usdcText = sb?.usdc != null ? formatUsdc(BigInt(sb.usdc), { unit: false, locale: LOCALE[lang] }) : null;
 
   function action(key: StepKey): ReactNode {
     const dis = busy !== null;
