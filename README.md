@@ -5,7 +5,7 @@ An obligation-aware vault on Stellar / Soroban.
 
 | | |
 |---|---|
-| **Live demo** | _link added before submission_ (hosted on Railway, Stellar testnet) |
+| **Live demo** | _link added before submission_ (Stellar testnet) |
 | **Video (3 min)** | _link added before submission_ |
 | **Hackathon** | Build Your Bridge (Stellar Chile · Stellar Türkiye · Rise In), Dec 8–21, 2026 |
 | **Track** | DeFi & Savings |
@@ -166,14 +166,6 @@ pnpm dev                        # all three, one terminal; Ctrl+C stops them
 
 Each part also runs alone: `pnpm dev:web`, `pnpm relayer`, `pnpm keeper` (the last two accept `--once`).
 
-**Deploy your own copy.** Needs Rust with the `wasm32v1-none` target, the Stellar CLI, and funded testnet keys for every role in `.env.example`. This replaces the addresses in `deployments/testnet.json`.
-
-```bash
-pnpm contracts:test
-pnpm demo:reset                 # build, deploy, regenerate clients, seed the demo
-pnpm dev
-```
-
 **Tests.**
 
 ```bash
@@ -181,37 +173,8 @@ pnpm contracts:test             # cargo test: every contract error variant has a
 pnpm -r typecheck && pnpm -r test
 ```
 
-### Environment variables
-
-All in [.env.example](.env.example). The web server never holds `ADMIN_SECRET`, `TENANT_SECRET` or `LANDLORD_SECRET`.
-
-| Variable | Needed for | Notes |
-|---|---|---|
-| `TESTNET_RPC_URL`, `NEXT_PUBLIC_TESTNET_RPC_URL`, `MAINNET_RPC_URL` | everything | public RPCs; defaults work |
-| `REFLECTOR_FX_MAINNET`, `REFLECTOR_FX_TESTNET` | prices | Reflector contract IDs (filled in) |
-| `USDC_TESTNET`, `USDC_ISSUER`, `RELAY_CURRENCIES` | prices, deposits | filled in |
-| `RELAYER_SECRET`, `KEEPER_SECRET`, `AGENT_SECRET` | relayer, keeper, demo controls, agent | or `stellar keys` identities `relayer`, `keeper`, `agent` |
-| `ADMIN_SECRET`, `TENANT_SECRET`, `LANDLORD_SECRET` | `pnpm demo:reset`, scripts only | never on the web server |
-| `DEMO_MODE` | demo controls, guided tour, sandbox faucet | `true` on the hosted demo |
-| `TW_API_URL`, `TW_API_KEY` | Trustless Work escrows | dev API key from the TW BackOffice |
-| `LLM_PROVIDER`, `LLM_MODEL`, `LLM_API_KEY` | agent explanations | no key = template text; the LLM never produces numbers |
-| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `ALERT_REPEAT_SECS`, `APP_URL` | shortfall alerts | optional |
-| `KEEPER_HEARTBEAT_SECS`, `RELAYER_FLOAT_USDC` | keeper, sandbox faucet | defaults work |
-
-### Host the live demo (Railway)
-
-The root `Dockerfile` runs web + relayer + keeper in one container (`scripts/railway-start.sh`); they share `logs/`,
-so give the service one volume.
-1. Railway → New project → Deploy from GitHub repo → this repo. It builds the root `Dockerfile`.
-2. Service → Variables: everything in `.env.example` you use, at least `RELAYER_SECRET`,
-   `KEEPER_SECRET`, `AGENT_SECRET`, `DEMO_MODE=true`, `REFLECTOR_FX_MAINNET`, `REFLECTOR_FX_TESTNET`,
-   `USDC_TESTNET`, `USDC_ISSUER`. Never `ADMIN_SECRET`, `TENANT_SECRET` or `LANDLORD_SECRET`
-   (the start script unsets them anyway).
-3. Service → right-click → Attach volume, mount path `/app/logs`.
-4. Settings → Networking → Generate Domain; Settings → Healthcheck path `/api/health`.
-5. Set `APP_URL` to the generated `https://….up.railway.app` (Telegram alert links), redeploy.
-
-`GET /api/health` and the dashboard header show whether the keeper and relayer are running.
+Environment variables are listed and explained in [.env.example](.env.example). The web server never holds
+`ADMIN_SECRET`, `TENANT_SECRET` or `LANDLORD_SECRET`.
 
 ## Prior art & how we differ
 
@@ -232,24 +195,6 @@ so give the service one volume.
 - **ZK "proof of on-time rent"**: a tenant proves "6 of 6 months paid on time" to a new landlord without revealing
   amounts or addresses (Noir circuit over `Paid` events, verified on Soroban). Useful for migrants without local credit history.
 - **SCF** (Stellar Community Fund) application.
-
-## Repository layout
-
-```
-rentstar/
-├── contracts/            # Soroban (Rust workspace)
-│   ├── vault/            # RentstarVault — obligations, ladder invariant, pay()
-│   ├── price_adapter/    # PriceAdapter — median-of-5, staleness, SEP-40 client
-│   ├── mock_oracle/      # MockSep40Oracle — testnet FX mirror + "FX shock"
-│   └── mock_yield/       # MockYieldPool — deterministic yield for demo
-├── packages/
-│   ├── engine/           # Cash ladder + FX stress engine (TS, pure functions)
-│   └── bindings/         # generated TS contract clients
-├── apps/web/             # Next.js dashboard + API route handlers + AI agent (lib/agent)
-├── scripts/              # deploy, seed, relayer (Reflector mainnet → mock), keeper, smoke, e2e
-├── deployments/          # testnet.json: deployed addresses (source of truth)
-└── Dockerfile            # hosted demo: web + relayer + keeper in one container
-```
 
 ## License
 
