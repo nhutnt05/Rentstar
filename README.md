@@ -1,48 +1,115 @@
+<div align="center">
+
 # Rentstar ⭐
 
-**Rent and bills in pesos or lira, saved in USDC — guaranteed paid in full, on time.**
-An obligation-aware vault on Stellar / Soroban.
+**Rent and bills in pesos or lira, saved in USDC, paid in full and on time.**
+
+An obligation-aware vault on Stellar / Soroban. You keep USDC; your landlord is paid in local currency;
+the contract keeps the next months of rent untouchable.
+
+**[Open the live demo](https://rentstar-production-b73c2c05.up.railway.app)** ·
+[Take the 90-second tour](https://rentstar-production-b73c2c05.up.railway.app/app?readonly&tour) ·
+[A public rent receipt](https://rentstar-production-b73c2c05.up.railway.app/receipt/2c27991a1b3c397b21254b109b07f4e52512936bef1ee661304908b6d6bbd91f) ·
+[Live bot health](https://rentstar-production-b73c2c05.up.railway.app/api/health)
+
+[![Stellar testnet](https://img.shields.io/badge/Stellar-testnet-7D00FF)](https://stellar.expert/explorer/testnet/contract/CDQPOEFTIAF6P4S7LUSR4R5GKNRHJIKI54NCXG4JWBG4V73ZSDNKACJF)
+[![Soroban](https://img.shields.io/badge/Soroban-soroban--sdk%2030-0B1220)](contracts)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
+</div>
+
+### ▶️ Demo video (3 min)
+
+_Link added before submission._
+
+![Rentstar landing page: "Rent that is never late, in any currency."](assets/readme/hero.png)
+
+<p align="center">
+<a href="#rentstar-in-30-seconds">In 30 seconds</a> ·
+<a href="#the-problem">Problem</a> ·
+<a href="#see-it-work">See it work</a> ·
+<a href="#how-it-works">How it works</a> ·
+<a href="#ecosystem-tools-used-bonus">Ecosystem tools</a> ·
+<a href="#security-and-trust">Security</a> ·
+<a href="#quick-start">Quick start</a>
+</p>
 
 | | |
 |---|---|
-| **Live demo** | [rentstar-production-b73c2c05.up.railway.app](https://rentstar-production-b73c2c05.up.railway.app) (Stellar testnet) |
-| **Video (3 min)** | _link added before submission_ |
 | **Hackathon** | Build Your Bridge (Stellar Chile · Stellar Türkiye · Rise In), Dec 8–21, 2026 |
 | **Track** | DeFi & Savings |
 | **Network** | Stellar **testnet**; Reflector **mainnet** read-only for real FX prices |
 
-> Rentstar doesn't promise yield. It promises your rent is **never late, never partial**.
+## Rentstar in 30 seconds
 
----
+- **You owe in pesos or lira, you save in dollars.** Register rent, tuition or bills in CLP, TRY or ARS; deposit USDC. The vault prices every bill with the **Reflector** FX oracle.
+- **The rent money cannot leave early.** After every move that lowers liquid USDC, the contract checks `liquid ≥ bills due in the next 35 days × FX × (1 + haircut)`. A withdrawal that would break it reverts with `LadderBreach`. Only the true surplus can be withdrawn or earn yield.
+- **Never late, never partial.** Before each due date anyone (our keeper bot) can call `pay()`. It converts at the oracle price, rounded up in the landlord's favour, and sends USDC only to the payee registered for that bill: an address or a **Trustless Work** escrow.
+- **An AI agent that cannot overspend.** It proposes the haircut and reserve window from FX stress tests and explains them in plain words. Every number comes from the engine, never from the LLM, and the contract rejects any proposal that would underfund a bill.
+- **A receipt anyone can check.** Every payment has a public page read from the chain: amount in pesos and USDC, due date, on time or late, and what the transfer cost (0.00096 XLM vs. the 6.36% average for sending money abroad).
+- **No wallet needed to try it.** A **passkey** (Face ID / fingerprint) creates a smart account; our relayer pays the fees. Five test USDC and two minutes later you have your own vault paying its own rent.
+- **Checked in code.** 116 contract tests (every contract error variant has one) and 209 TypeScript tests; everything below links to the explorer.
 
 ## The problem
 
-People in Chile, Argentina and Türkiye save in dollars to protect their money, but they **owe** rent,
-tuition and bills in local currency. The exchange rate moves between the day they save and the day they pay.
+People in Chile, Argentina and Türkiye save in dollars to protect their money, but they **owe** rent, tuition and
+bills in local currency. The exchange rate moves between the day they save and the day they pay.
 
-- **Türkiye:** rent inflation 38.6% year on year (Nov 2026); the legal rent-increase cap is the 12-month CPI
-  average, 31.13% for Dec 2026.
-- **Argentina:** 33.1% year-on-year inflation (Oct 2026).
-- **Chile:** rent is often indexed to the UF; 1.9 million migrants send money home.
+- **Türkiye:** rents rose **38.61%** year on year in November 2026, faster than headline inflation (30.08%), and the
+  legal cap for December lease renewals is the 12-month CPI average, **31.13%**
+  ([Daily Sabah on TÜİK data](https://www.dailysabah.com/business/economy/turkiyes-inflation-edges-back-above-30-but-underlying-trend-eases),
+  [Aralık 2026 cap](https://www.gzt.com/gundem/aralik-ayi-kira-artis-orani-2026-belli-oldu-tuik-kira-zammi-ne-kadar-nasil-hesaplanir-4285526)).
+- **Argentina:** **33.1%** year-on-year inflation in October 2026, 2.2% in the month
+  ([INDEC figures, Rankia](https://www.rankia.com.ar/noticias/bolsa/7550399-inflacion-octubre-2026-ipc-indec-fue-2-mas-alto-abril)).
+- **Chile:** many leases are written in UF, an inflation-indexed unit, or adjusted by CPI
+  ([Monedario](https://monedario.cl/posts/reajuste-arriendo-uf-ipc-chile/)), and about **1.9 million** foreign
+  residents live in the country (INE–SERMIG estimate for end 2023,
+  [SERMIG](https://serviciomigraciones.cl/sermig-e-ine-presentaron-estimacion-de-personas-extranjeras-residentes-habituales-en-chile-2023/)).
 - Existing savings apps pay "what they can" and mark the installment **Partial** or **Failed** after the fact.
 
-## What Rentstar does
+> Rentstar doesn't promise yield. It promises your rent is **never late, never partial**.
 
-1. The tenant registers obligations in **local currency** (CLP, TRY, ARS…): rent, tuition, invoices.
-2. The tenant deposits **USDC**. The vault prices every obligation with the **Reflector FX oracle** (SEP-40).
-3. The contract enforces a **cash-ladder invariant** after every operation that lowers liquid USDC:
-   `liquid USDC ≥ Σ obligations due within H days × FX × (1 + haircut) + buffer`.
-   Only the true surplus can go to yield.
-4. Before the due date **anyone** (our keeper bot) can call `pay()`: it converts at the oracle price, rounded up in
-   the landlord's favour, and sends USDC to the landlord's **Trustless Work escrow** or address.
-5. An **AI agent** proposes reserve parameters from FX stress tests and explains them in plain words. The numbers come
-   from the engine, never from the LLM, and any proposal that would underfund a bill is **rejected on-chain** (`LadderBreach`).
-6. Sign in with **Freighter** or a **passkey** (Face ID / fingerprint, no seed phrase).
+## See it work
 
-**Try it in 90 seconds.** On the live demo press **Try the guided demo**. Six steps on the shared demo vault:
-a CLP +12% FX shock, an attempt to withdraw everything (the contract answers `LadderBreach #3`), a jump to the due
-date, the keeper paying the rent, and the public receipt with the real network fee. Then **Try it yourself** creates
-a vault of your own with 5 test USDC.
+**On the live demo press _Try the guided demo_** (no wallet). Six steps on the shared demo vault: a CLP +12% shock,
+an attempt to withdraw everything, a jump to the due date, the keeper paying the rent, and the public receipt.
+Then **Try it yourself** runs the same flow on a vault of your own.
+
+![Tour step 3: withdraw(129.41 USDC) is blocked with LadderBreach #3; only the 81.48 USDC above the reserve could leave](assets/readme/ladder-blocked.png)
+
+### The ladder on the demo vault, 18 Dec 2026
+
+| Step | Result | Proof |
+|---|---|---|
+| The CLP price jumps 12% (demo shock on the mock oracle) | the reserve the contract keeps rises from 47.78 to 53.68 USDC | [`c0d32c93…`](https://stellar.expert/explorer/testnet/tx/c0d32c93f46331faced8bb8e3c89f674da0bf525baee991aea7c4d2adc8adf39) |
+| The owner tries `withdraw(179.11 USDC)`, rent included | **`LadderBreach` (#3)**; `withdraw` of the excess only (125.43 USDC) would pass | simulated on testnet RPC with the vault's real state, nothing signed ([`assert_ladder`](contracts/vault/src/lib.rs#L319), [`withdraw`](contracts/vault/src/lib.rs#L364)); run it yourself: tour step 3 |
+| The vault clock moves into the 3-day pay window | due 24 Dec 2026 | [`2cc58acc…`](https://stellar.expert/explorer/testnet/tx/2cc58accecc09ec9ea44012fea05d76248648901306096e86a3ead232e6f697e) |
+| The keeper calls `pay()` | 45,000 CLP paid as 49.7015302 USDC to the registered payee, **on time** | [`2c27991a…`](https://stellar.expert/explorer/testnet/tx/2c27991a1b3c397b21254b109b07f4e52512936bef1ee661304908b6d6bbd91f) · [receipt](https://rentstar-production-b73c2c05.up.railway.app/receipt/2c27991a1b3c397b21254b109b07f4e52512936bef1ee661304908b6d6bbd91f) |
+
+The payment ran while the shock was still on, so 45,000 CLP cost more USDC than at the mainnet rate; closing the
+tour puts the mainnet price back.
+
+### A visitor's own vault, same day
+
+A passkey account created in the browser, no extension and no XLM: smart account
+[`CCVBX6…MPVR`](https://stellar.expert/explorer/testnet/contract/CCVBX6WAQUXJ3555OGOLCJKEAKXQQ7ATE3RYRPRGXMDRVIYTF3OZMPVR)
+got its own vault [`CBGHV3…MLLZ`](https://stellar.expert/explorer/testnet/contract/CBGHV367LD3GNRPWVXEZ4FUEH6H4J6RFPPYIDMU2GVWQ2ZLWYDEWMLLZ),
+5 test USDC ([`2444588a…`](https://stellar.expert/explorer/testnet/tx/2444588a4c1610d98727aaf13e00c1ace04ed235bcc484fe536c4f78073658b2)),
+deposited them, added a 1,500 CLP rent, and the keeper paid it on time
+([`fb334230…`](https://stellar.expert/explorer/testnet/tx/fb334230db1df24eb16ded57f4f1e7ecd9eb900dc707f0e1c6ce0a9b4df023b3),
+[receipt](https://rentstar-production-b73c2c05.up.railway.app/receipt/fb334230db1df24eb16ded57f4f1e7ecd9eb900dc707f0e1c6ce0a9b4df023b3)).
+This was our own test run.
+
+<table>
+<tr>
+<td width="50%"><img src="assets/readme/receipt.png" alt="Public rent receipt: CLP 45,000 paid as 49.70 USDC, PAID ON TIME, network fee 0.0009575 XLM vs about 3.16 USDC for a typical money transfer" /></td>
+<td width="50%"><img src="assets/readme/record.png" alt="Rent record of the demo vault: every payment on time, each linked to its receipt and transaction" /></td>
+</tr>
+<tr>
+<td>The receipt: read from the vault's <code>Paid</code> event, with the real network fee.</td>
+<td>The rent record a tenant can show a new landlord.</td>
+</tr>
+</table>
 
 ## How it works
 
@@ -74,7 +141,7 @@ flowchart LR
   W["Web app"] -. "reads views + events" .-> V
 ```
 
-- **Contracts** (Rust, `soroban-sdk`): `RentstarVault`, `PriceAdapter`, `MockSep40Oracle`, `MockYieldPool`.
+- **Contracts** (Rust, `soroban-sdk` 30): `RentstarVault`, `PriceAdapter`, `MockSep40Oracle`, `MockYieldPool`.
   Money is `i128` everywhere; conversions round up in favour of the payee; at most 24 active obligations per vault.
 - **Off-chain** (TypeScript): `packages/engine` (cash ladder + FX stress, pure functions), `scripts/relayer.ts`
   (Reflector mainnet → mock oracle), `scripts/keeper.ts` (`rebalance()` + `pay()` when due, heartbeat, Telegram alert).
@@ -100,8 +167,8 @@ Three of the listed ecosystem tools are integrated and running on testnet.
 | Tool | Where in the code | What it does in Rentstar | On-chain evidence |
 |---|---|---|---|
 | **Reflector** | `contracts/price_adapter`, `scripts/relayer.ts`, `apps/web/src/components/dashboard/FxCard.tsx` | The relayer reads Reflector **mainnet** FX and mirrors CLP/TRY to the testnet mock oracle; ARS is read from **Reflector testnet** directly. The vault converts every obligation at this price. | Reflector mainnet [`CBKGPW…CJZC`](https://stellar.expert/explorer/public/contract/CBKGPWGKSKZF52CFHMTRR23TBWTPMRDIYZ4O2P5VS65BMHYH4DXMCJZC), Reflector testnet [`CCSSOH…NV4W`](https://stellar.expert/explorer/testnet/contract/CCSSOHTBL3LEWUCBBEB5NJFC2OKFRC74OWEIJIZLRJBGAAU4VMU5NV4W), CLP price push [`8f99d99c…`](https://stellar.expert/explorer/testnet/tx/8f99d99cbc95b77618d98e3fa42259cd641834f25760a72bbe3aafb69498e7be) |
-| **Trustless Work** | `scripts/tw.ts`, `apps/web/src/server/tw.ts`, `apps/web/src/lib/twClient.ts`, `apps/web/src/lib/escrow.ts` | A multi-release escrow is the payee of a rent obligation: milestone 0 = security deposit, one milestone per month. The vault's `pay()` funds the month with a plain USDC transfer; the tenant approves and releases on `/app`. | Escrow [`CCKUJJ…SDVE`](https://stellar.expert/explorer/testnet/contract/CCKUJJHVEF5RWBSEMMLLKGNU5COKP37CLNF3QISFFOQHTOALFFZDSVDE): funded by a direct transfer [`bc5d0b4f…`](https://stellar.expert/explorer/testnet/tx/bc5d0b4f24e161caa69297d0bdf879faacfbb2fbef5cdbdeb72ea4b732e477df), released [`cf148777…`](https://stellar.expert/explorer/testnet/tx/cf14877746e0e6329f26f5eb4755ddc30be44cc1517e00972fec8253feb0dbe4) (landlord +0.997 USDC after the 0.3% TW fee) |
-| **Passkey Kit / Smart Wallets** | `apps/web/src/lib/passkeyCore.ts`, `apps/web/src/components/PasskeyPanel.tsx`, `apps/web/src/server/sponsor.ts`, `apps/web/src/app/api/passkey/*` | Sign in with Face ID / fingerprint ([smart-account-kit](https://github.com/stellar/smart-account-kit) 0.11.1, the successor of passkey-kit). Our relayer pays the fees through an allow-list: only the smart-account WASM, and only `deposit` / `withdraw` / `add_obligation` on a registered vault. Labelled **demo, unaudited** in the UI. | Smart account [`CA62LF…IJVC`](https://stellar.expert/explorer/testnet/contract/CA62LFPS4NT7OPRD5D4LP234JRQX3VQCUU2LPUV7G3SIHGQEZSKUIJVC) owning vault [`CCVOB5…M2DA`](https://stellar.expert/explorer/testnet/contract/CCVOB56TGREXVTPCK5GPUY3EK3R75466GT6KRVAXC6AOPVLSGGPDM2DA), demo top-up [`965066ad…`](https://stellar.expert/explorer/testnet/tx/965066adb266f7701f2ac36461e4515fb965f542d6460c123140fa9cf52429d3) |
+| **Trustless Work** | `scripts/tw.ts`, `apps/web/src/server/tw.ts`, `apps/web/src/lib/twClient.ts`, `apps/web/src/lib/escrow.ts` | A multi-release escrow is the payee of a rent obligation: milestone 0 = security deposit, one milestone per month. The vault's `pay()` funds the month with a plain USDC transfer; the tenant approves and releases on `/app`. | Escrow [`CCKUJJ…SDVE`](https://stellar.expert/explorer/testnet/contract/CCKUJJHVEF5RWBSEMMLLKGNU5COKP37CLNF3QISFFOQHTOALFFZDSVDE), 12 Dec 2026 (previous contract deployment; same code): funded by a direct transfer [`bc5d0b4f…`](https://stellar.expert/explorer/testnet/tx/bc5d0b4f24e161caa69297d0bdf879faacfbb2fbef5cdbdeb72ea4b732e477df), released [`cf148777…`](https://stellar.expert/explorer/testnet/tx/cf14877746e0e6329f26f5eb4755ddc30be44cc1517e00972fec8253feb0dbe4) (landlord +0.997 USDC after the 0.3% TW fee) |
+| **Passkey Kit / Smart Wallets** | `apps/web/src/lib/passkeyCore.ts`, `apps/web/src/components/PasskeyPanel.tsx`, `apps/web/src/server/sponsor.ts`, `apps/web/src/app/api/passkey/*` | Sign in with Face ID / fingerprint ([smart-account-kit](https://github.com/stellar/smart-account-kit) 0.11.1, the successor of passkey-kit). Our relayer pays the fees through an allow-list: only the smart-account WASM, and only `deposit` / `withdraw` / `add_obligation` / `set_demo_operator` (keeper) on a registered vault. Labelled **demo, unaudited** in the UI. | Smart account [`CCVBX6…MPVR`](https://stellar.expert/explorer/testnet/contract/CCVBX6WAQUXJ3555OGOLCJKEAKXQQ7ATE3RYRPRGXMDRVIYTF3OZMPVR) owning vault [`CBGHV3…MLLZ`](https://stellar.expert/explorer/testnet/contract/CBGHV367LD3GNRPWVXEZ4FUEH6H4J6RFPPYIDMU2GVWQ2ZLWYDEWMLLZ), rent paid [`fb334230…`](https://stellar.expert/explorer/testnet/tx/fb334230db1df24eb16ded57f4f1e7ecd9eb900dc707f0e1c6ce0a9b4df023b3) (18 Dec 2026) |
 | ZK on Soroban | — | Roadmap: "proof of on-time rent" (below). | not built |
 
 Not used: Cavos (organisers did not confirm it counts for the bonus), Fystack / Gaian (separate sponsored track).
@@ -117,6 +184,35 @@ Every mock is labelled in the UI.
 | Demo clock (`demo_mode`, time offset) | Rent is monthly; judges cannot wait 30 days | The ledger: `pay()` still checks the due date against the vault clock. `demo_mode` is fixed at `init` and cannot be turned on later. |
 | Amounts scaled 10× down (45,000 CLP, ~180 USDC) | Testnet USDC faucet limits | The conversion and rounding logic |
 | Sandbox faucet (5 test USDC per visitor) | Visitors have no testnet USDC | Sent from our relayer's float, once per account |
+
+## Security and trust
+
+### What each key can do
+
+| Key | Can | Cannot |
+|---|---|---|
+| **Owner** (tenant, Freighter or passkey) | deposit; add a bill; [`withdraw`](contracts/vault/src/lib.rs#L364) the surplus | take the rent money out (`withdraw` ends with [`assert_ladder`](contracts/vault/src/lib.rs#L319)); cancel a bill alone ([`cancel_obligation`](contracts/vault/src/lib.rs#L537) needs the payee's signature too) |
+| **Keeper** (bot on our server) | call [`pay`](contracts/vault/src/lib.rs#L668) and `rebalance`, which anyone may call; move the clock of a demo vault forward ([`set_time_offset`](contracts/vault/src/lib.rs#L497)) | send USDC anywhere but the payee registered for that bill; pay before the pay window; move the clock of a vault not created with `demo_mode`, or move any clock back |
+| **Agent** (AI proposals) | [`agent_execute`](contracts/vault/src/lib.rs#L599): set haircut and reserve window, move surplus between allow-listed adapters | go below the owner's floors (`BelowFloor`), use an adapter that is not allow-listed, or leave the vault under its reserve (`LadderBreach`); it has no withdraw path |
+| **Relayer** (web server) | pay the fees of passkey transactions on the allow-list; push prices to the testnet mock oracle | authorise anything else: any auth entry for its own account is refused ([`sponsor.ts`](apps/web/src/server/sponsor.ts)) |
+
+### What the code guarantees
+
+- Money is integers (`i128` in Rust, `bigint` in TypeScript); local → USDC rounds up in the payee's favour.
+- Every function that lowers liquid USDC ends with the ladder check, except `pay()`: it settles the very payment the
+  reserve was held for, so rent never fails because of an unrelated shortfall.
+- The only ways out of a vault: `pay()` to the registered payee, `withdraw()` to the owner (ladder-checked), and
+  deposits into allow-listed yield adapters.
+- The LLM never produces a financial number: the engine computes, the LLM explains and picks among engine-validated options.
+- The web server never holds `ADMIN_SECRET`, `TENANT_SECRET` or `LANDLORD_SECRET`; no secret reaches the browser.
+
+### What you trust us for (testnet demo)
+
+- The relayer is also the admin of the testnet mock oracle, so a stolen relayer key could set a wrong CLP or TRY
+  price. The mainnet plan is to read Reflector directly and add a second price source with a deviation check.
+- The keeper, relayer and web app run on one Railway service; if it stops, nobody calls `pay()` until it is back
+  (anyone else can call it, and `/api/health` shows the last pass of each bot).
+- Passkey support uses smart-account-kit 0.11.1, which is unaudited; it is labelled as such in the UI.
 
 ## Deployed contracts (testnet)
 
@@ -139,9 +235,6 @@ Service accounts (their transaction history shows the bots at work):
 |---|---|---|
 | Keeper (`rebalance`, `pay`) | `GCOLT53UDFU7V5ZNPNUGF7XWQFCBUG27WQ3QT7YKTR5S2NWOTGX5CU5U` | [stellar.expert](https://stellar.expert/explorer/testnet/account/GCOLT53UDFU7V5ZNPNUGF7XWQFCBUG27WQ3QT7YKTR5S2NWOTGX5CU5U) |
 | Relayer (price pushes, passkey fees) | `GAP5237A2344HFIWBQ7DVCKCQRBS4RXUTMTDJTSME6CBRSPKSFRQJ3S3` | [stellar.expert](https://stellar.expert/explorer/testnet/account/GAP5237A2344HFIWBQ7DVCKCQRBS4RXUTMTDJTSME6CBRSPKSFRQJ3S3) |
-
-Example keeper rent payment: [`f6021b59…`](https://stellar.expert/explorer/testnet/tx/f6021b59ff65edb7cf185b76c4307364e2aa9e9b2ffc35e0d4a06df9fa610360)
-(CLP 1,500 paid as 1.4613569 USDC, network fee 0.0009566 XLM).
 
 ## Quick start
 
@@ -169,12 +262,11 @@ Each part also runs alone: `pnpm dev:web`, `pnpm relayer`, `pnpm keeper` (the la
 **Tests.**
 
 ```bash
-pnpm contracts:test             # cargo test: every contract error variant has a test
-pnpm -r typecheck && pnpm -r test
+pnpm contracts:test             # cargo test: 116 tests, every contract error variant has one
+pnpm -r typecheck && pnpm -r test   # 209 tests: engine 37, scripts 47, web 125
 ```
 
-Environment variables are listed and explained in [.env.example](.env.example). The web server never holds
-`ADMIN_SECRET`, `TENANT_SECRET` or `LANDLORD_SECRET`.
+Environment variables are listed and explained in [.env.example](.env.example).
 
 ## Prior art & how we differ
 
@@ -196,6 +288,16 @@ Environment variables are listed and explained in [.env.example](.env.example). 
   amounts or addresses (Noir circuit over `Paid` events, verified on Soroban). Useful for migrants without local credit history.
 - **SCF** (Stellar Community Fund) application.
 
-## License
+## Hackathon notes
 
-MIT
+- **Built during the hackathon.** The repository's first commit is from 8 December 2026, the day submissions opened.
+  The idea ports the cash-ladder design of RunwayMind, an earlier project on Avalanche; all code here is new.
+- **Team:** solo developer ([@nhutnt05](https://github.com/nhutnt05)): contracts, off-chain services, web app, README and video.
+- **Written with AI assistance:** much of the code, tests and docs were written with Claude Code (Anthropic); the
+  developer chose what to build, reviewed the changes and ran every on-chain step. The assistant worked under fixed
+  rules: money as integers, a ladder check after every outflow, a test for every error variant, no secrets in git.
+- **Libraries:** `soroban-sdk` 30, `@stellar/stellar-sdk` 17.5, Stellar Wallets Kit 2.8, `smart-account-kit` 0.11.1,
+  `@anthropic-ai/sdk`, Next.js 16, React 19, Tailwind 4, Vitest.
+- **External services:** Stellar testnet RPC and Horizon, Reflector (mainnet and testnet), Trustless Work API (dev),
+  Circle testnet USDC, Railway (hosting).
+- **License:** MIT. See [LICENSE](LICENSE).
