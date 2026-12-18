@@ -20,7 +20,9 @@ the contract keeps the next months of rent untouchable.
 
 ### ▶️ Demo video (3 min)
 
-_Link added before submission._
+[![Rentstar demo video (2:56): currency shock, blocked withdrawal, on-time payment, receipt, AI agent, passkey sandbox](assets/readme/video-thumb.png)](https://youtu.be/F61fiAAQzo4)
+
+[Watch on YouTube](https://youtu.be/F61fiAAQzo4) · 2:56 · English narration
 
 ![Rentstar landing page: "Rent that is never late, in any currency."](assets/readme/hero.png)
 
@@ -114,7 +116,7 @@ This was our own test run.
 ## How it works
 
 ```mermaid
-flowchart LR
+flowchart TB
   subgraph Mainnet["Stellar mainnet (read only)"]
     RM["Reflector FX oracle"]
   end
@@ -137,8 +139,8 @@ flowchart LR
   K["Keeper"] -- "rebalance(), pay()" --> V
   V -- "pay(): USDC at oracle price" --> E
   E -- "release" --> L
-  A["AI agent"] -- "proposal (rejected if it breaks the ladder)" --> V
-  W["Web app"] -. "reads views + events" .-> V
+  A["AI agent"] -- "proposals" --> V
+  W["Web app"] -. "reads" .-> V
 ```
 
 - **Contracts** (Rust, `soroban-sdk` 30): `RentstarVault`, `PriceAdapter`, `MockSep40Oracle`, `MockYieldPool`.
