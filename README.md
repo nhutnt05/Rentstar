@@ -5,7 +5,7 @@ An obligation-aware vault on Stellar / Soroban.
 
 | | |
 |---|---|
-| **Live demo** | _link added before submission_ (Stellar testnet) |
+| **Live demo** | [rentstar-production-b73c2c05.up.railway.app](https://rentstar-production-b73c2c05.up.railway.app) (Stellar testnet) |
 | **Video (3 min)** | _link added before submission_ |
 | **Hackathon** | Build Your Bridge (Stellar Chile · Stellar Türkiye · Rise In), Dec 8–21, 2026 |
 | **Track** | DeFi & Savings |
