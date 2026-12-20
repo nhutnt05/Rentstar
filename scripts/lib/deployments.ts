@@ -41,6 +41,8 @@ export interface Deployments {
   seed?: { obligationId: number; firstDue: number; seededAt: string };
   /** Türkiye-mode vault (yield_enabled=false, TRY rent with +31.13 % yearly indexation), written by tr.ts. */
   trVault?: { vault: string; obligationId: number; createdAt: string };
+  /** Vault whose rent payee is a Trustless Work escrow (end-to-end evidence), written by tw-evidence.ts. */
+  twVault?: { vault: string; escrow: string; obligationId: number; createdAt: string };
 }
 
 export function readDeployments(): Deployments | null {

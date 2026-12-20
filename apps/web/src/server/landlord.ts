@@ -19,7 +19,7 @@ export async function landlordView(escrowId: string): Promise<LandlordView | nul
   const escrow = await escrowState(escrowId);
   if (!escrow) return null;
   const d = deployments();
-  const vaults = [...new Set([d.contracts.vault, d.trVault?.vault, ...Object.values(registry()).map((e) => e.vault)])].filter(
+  const vaults = [...new Set([d.contracts.vault, d.trVault?.vault, d.twVault?.vault, ...Object.values(registry()).map((e) => e.vault)])].filter(
     (v): v is string => Boolean(v),
   );
   for (const vault of vaults) {

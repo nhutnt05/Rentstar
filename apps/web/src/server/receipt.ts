@@ -47,10 +47,10 @@ async function feeCharged(txHash: string): Promise<bigint | null> {
 
 export const isTxHash = (s: string) => /^[0-9a-f]{64}$/.test(s);
 
-/** Vaults we can issue receipts and rent records for (demo, Türkiye, sandbox vaults). */
+/** Vaults we can issue receipts and rent records for (demo, Türkiye, Trustless Work evidence, sandbox vaults). */
 export function knownVaults(): string[] {
   const d = deployments();
-  const list = [d.contracts.vault, d.trVault?.vault, ...Object.values(registry()).map((e) => e.vault)];
+  const list = [d.contracts.vault, d.trVault?.vault, d.twVault?.vault, ...Object.values(registry()).map((e) => e.vault)];
   return [...new Set(list.filter((v): v is string => Boolean(v)))];
 }
 

@@ -14,6 +14,7 @@
     "keeper": "tsx --env-file-if-exists=../.env keeper.ts",
     "e2e": "tsx --env-file-if-exists=../.env e2e.ts",
     "tw": "tsx --env-file-if-exists=../.env tw.ts",
+    "tw:evidence": "tsx --env-file-if-exists=../.env tw-evidence.ts",
     "tr:setup": "tsx --env-file-if-exists=../.env tr.ts",
     "faucet:refill": "tsx --env-file-if-exists=../.env faucet.ts",
     "smoke": "tsx --env-file-if-exists=../.env smoke.ts"
